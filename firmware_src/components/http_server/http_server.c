@@ -1257,6 +1257,8 @@ typedef struct {
     bool failed;
     size_t written;
     size_t max_size;
+    size_t hdr_len;
+    uint8_t hdr_buf[sizeof(esp_image_header_t)];
     char err_msg[96];
 } online_ota_ctx_t;
 
@@ -1272,18 +1274,19 @@ static esp_err_t ota_bin_http_cb(esp_http_client_event_t *evt)
     if (ctx->failed) return ESP_FAIL;
 
     if (!ctx->header_checked) {
-        if (evt->data_len < (int)sizeof(esp_image_header_t)) {
-            strlcpy(ctx->err_msg, "Firmware header too small", sizeof(ctx->err_msg));
-            ctx->failed = true;
-            return ESP_FAIL;
+        size_t need = sizeof(esp_image_header_t) - ctx->hdr_len;
+        size_t take = ((size_t)evt->data_len < need) ? (size_t)evt->data_len : need;
+        memcpy(ctx->hdr_buf + ctx->hdr_len, evt->data, take);
+        ctx->hdr_len += take;
+        if (ctx->hdr_len == sizeof(esp_image_header_t)) {
+            const esp_image_header_t *hdr = (const esp_image_header_t *)ctx->hdr_buf;
+            if (hdr->magic != ESP_IMAGE_HEADER_MAGIC || hdr->chip_id != CONFIG_IDF_FIRMWARE_CHIP_ID) {
+                strlcpy(ctx->err_msg, "Invalid ESP32 firmware image", sizeof(ctx->err_msg));
+                ctx->failed = true;
+                return ESP_FAIL;
+            }
+            ctx->header_checked = true;
         }
-        const esp_image_header_t *hdr = (const esp_image_header_t *)evt->data;
-        if (hdr->magic != ESP_IMAGE_HEADER_MAGIC || hdr->chip_id != CONFIG_IDF_FIRMWARE_CHIP_ID) {
-            strlcpy(ctx->err_msg, "Invalid ESP32 firmware image", sizeof(ctx->err_msg));
-            ctx->failed = true;
-            return ESP_FAIL;
-        }
-        ctx->header_checked = true;
     }
 
     if (ctx->written + (size_t)evt->data_len > ctx->max_size) {

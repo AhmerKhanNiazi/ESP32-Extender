@@ -320,17 +320,20 @@ xhr.send(f);\
 function checkOnlineOTA(){\
 var st=document.getElementById('onlineOtaStatus');\
 var inf=document.getElementById('onlineOtaInfo');\
+st.style.color='#94A3B8';\
 st.textContent='Checking GitHub release...';\
 fetch('/api/ota-online-check').then(function(r){return r.json();}).then(function(d){\
-if(!d.ok){st.innerHTML='<span style=\"color:#EF4444;\">'+d.msg+'</span>';return;}\
+if(!d.ok){st.style.color='#EF4444';st.textContent=d.msg||'Check failed';return;}\
 inf.textContent='Current: '+d.current_version+' | Online: '+d.online_version+' ('+d.git_hash+')';\
-st.innerHTML=d.update_available?'<span style=\"color:#38BDF8;\">Update available: '+d.online_version+'</span>':'<span style=\"color:#10B981;\">Up to date ('+d.current_version+')</span>';\
-}).catch(function(){st.innerHTML='<span style=\"color:#EF4444;\">Check failed</span>';});\
+st.style.color=d.update_available?'#38BDF8':'#10B981';\
+st.textContent=d.update_available?('Update available: '+d.online_version):('Up to date ('+d.current_version+')');\
+}).catch(function(){st.style.color='#EF4444';st.textContent='Check failed';});\
 }\
 function startOnlineOTA(){\
 var btn=document.getElementById('btnOnlineUpd');\
 var st=document.getElementById('onlineOtaStatus');\
 btn.disabled=true;\
+st.style.color='#94A3B8';\
 st.textContent='Downloading & verifying SHA-256 over HTTPS...';\
 fetch('/api/ota-online-update',{method:'POST'}).then(function(r){return r.json();}).then(function(d){\
 if(d.ok){\
@@ -342,8 +345,9 @@ var c=10;var el=document.getElementById('countdown');\
 var t=setInterval(function(){c--;el.textContent=c;if(c<=0){clearInterval(t);window.location.href='/';}},1000);\
 }else{\
 btn.disabled=false;\
-st.innerHTML='<span style=\"color:#EF4444;\">'+d.msg+'</span>';\
-}}).catch(function(){btn.disabled=false;st.innerHTML='<span style=\"color:#EF4444;\">Online OTA error</span>';});\
+st.style.color='#EF4444';\
+st.textContent=d.msg||'Online OTA failed';\
+}}).catch(function(){btn.disabled=false;st.style.color='#EF4444';st.textContent='Online OTA error';});\
 }\
 document.getElementById('cfgFile').addEventListener('change',function(){document.getElementById('cfgFileName').textContent=this.files[0]?this.files[0].name:'Choose file...';});\
 function downloadConfig(){\

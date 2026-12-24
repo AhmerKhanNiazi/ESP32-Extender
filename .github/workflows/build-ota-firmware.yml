@@ -29,8 +29,9 @@ jobs:
         working-directory: firmware_src
         run: |
           source /opt/esp/idf/export.sh
+          SHORT_HASH=$(git rev-parse --short HEAD)
           idf.py set-target esp32
-          idf.py build
+          idf.py -DPROJECT_VER="2.6.0-${SHORT_HASH}" build
 
       - name: Package OTA binary and SHA-256 metadata
         run: |
@@ -43,7 +44,7 @@ jobs:
             echo "ESP32 NAT Router Build Information"
             echo "================================="
             echo "Target: ESP32 (Original) (esp32)"
-            echo "Version: 2.6.0-starlink"
+            echo "Version: 2.6.0-${SHORT_HASH}"
             echo "Build Time: ${BUILD_TIME}"
             echo "Git Hash: ${SHORT_HASH}"
             echo "SHA256: ${SHA}"

@@ -103,7 +103,14 @@ def validate_ap_password(ap_pass: str) -> str:
 
 def read_device_status(port: str) -> dict:
     try:
-        with serial.Serial(port, 115200, timeout=0.5) as ser:
+        ser = serial.Serial()
+        ser.port = port
+        ser.baudrate = 115200
+        ser.timeout = 0.5
+        ser.dtr = False
+        ser.rts = False
+        ser.open()
+        try:
             if not wait_for_prompt(ser, timeout=10.0):
                 raise RuntimeError(
                     "ESP32 prompt (esp32>) nahi mila. Check karein ke esp32_nat_router firmware flash hai aur koi aur app COM port use nahi kar rahi."
@@ -117,6 +124,8 @@ def read_device_status(port: str) -> dict:
                 "raw_config": raw_config,
                 "raw_ota": raw_ota,
             }
+        finally:
+            ser.close()
     except serial.SerialException:
         raise RuntimeError(
             f"COM port {port} open nahi ho saka. USB cable, CP210x/CH340 driver check karein aur serial monitor band karein."

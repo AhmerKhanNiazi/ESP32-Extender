@@ -121,7 +121,8 @@ class TestSecurityAudit(unittest.TestCase):
         self.assertIn("<REDACTED>", leaked)
 
     def test_09_acl_uses_to_ap_not_from_ap(self):
-        src = open(os.path.join(BASE_DIR, "configure_wifi.py"), "r", encoding="utf-8").read()
+        with open(os.path.join(BASE_DIR, "configure_wifi.py"), "r", encoding="utf-8") as f:
+            src = f.read()
         self.assertIn("acl from_ap clear", src)
         self.assertIn("acl to_ap clear", src)
         self.assertIn("acl to_ap IP any {cidr} deny", src)

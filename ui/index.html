@@ -640,7 +640,10 @@
   function showBanner(kind, msg, label, fn) {
     const b = $("banner");
     b.className = "banner show " + kind;
-    b.innerHTML = `<span>${msg}</span>`;
+    b.textContent = "";
+    const span = document.createElement("span");
+    span.textContent = msg;
+    b.appendChild(span);
     if (label && fn) {
       const btn = document.createElement("button");
       btn.className = "btn btn-sm";
