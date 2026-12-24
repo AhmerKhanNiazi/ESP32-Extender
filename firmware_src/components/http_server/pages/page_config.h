@@ -313,8 +313,8 @@ document.getElementById('mainContent').style.display='none';\
 document.getElementById('rebootScreen').style.display='block';\
 document.getElementById('rebootTitle').textContent='Firmware Updated';\
 document.getElementById('rebootMsg').textContent='The device is rebooting with new firmware.';\
-var c=10;var el=document.getElementById('countdown');\
-var t=setInterval(function(){c--;el.textContent=c;if(c<=0){clearInterval(t);window.location.href='/';}},1000);\
+var c=18;var el=document.getElementById('countdown');\
+var t=setInterval(function(){c--;if(c>0){el.textContent=c;}else{el.textContent='...';fetch('/api/status',{cache:'no-store'}).then(function(r){if(r.ok){clearInterval(t);window.location.href='/';}}).catch(function(){});}},1000);\
 }else{\
 document.getElementById('otaBarFill').style.width='0';document.getElementById('otaBar').style.display='none';\
 document.getElementById('otaStatus').innerHTML='<span style=\"color:#ff5252;\">'+d.msg+'</span>';\
@@ -347,8 +347,8 @@ document.getElementById('mainContent').style.display='none';\
 document.getElementById('rebootScreen').style.display='block';\
 document.getElementById('rebootTitle').textContent='Online OTA Complete';\
 document.getElementById('rebootMsg').textContent='Verified & installed. Rebooting...';\
-var c=10;var el=document.getElementById('countdown');\
-var t=setInterval(function(){c--;el.textContent=c;if(c<=0){clearInterval(t);window.location.href='/';}},1000);\
+var c=18;var el=document.getElementById('countdown');\
+var t=setInterval(function(){c--;if(c>0){el.textContent=c;}else{el.textContent='...';fetch('/api/status',{cache:'no-store'}).then(function(r){if(r.ok){clearInterval(t);window.location.href='/';}}).catch(function(){});}},1000);\
 }else{\
 btn.disabled=false;\
 st.style.color='#EF4444';\
