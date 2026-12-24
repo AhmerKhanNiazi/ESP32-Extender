@@ -285,17 +285,17 @@ def push_ota_over_wifi(host: str, router_password: str = "", bin_path: str | Non
         with httpx.Client(timeout=90.0, follow_redirects=False) as client:
             if router_password:
                 login_resp = client.post(
-                    f"{base_url}/login",
-                    data={"password": router_password},
+                    f"{base_url}/",
+                    data={"login_password": router_password},
                     headers=headers,
                 )
                 if login_resp.status_code in (401, 403, 429):
                     raise RuntimeError(
-                        "ESP32 Web UI login reject hua (password ghalat hai ya bohat failed attempts hue)."
+                        "ESP32 Web UI login rejected (incorrect password or too many failed attempts)."
                     )
-                if "session" not in client.cookies and login_resp.status_code not in (200, 302, 303):
+                if not client.cookies or (login_resp.status_code == 200 and "ERROR:" in login_resp.text):
                     raise RuntimeError(
-                        f"ESP32 login fail hua (HTTP {login_resp.status_code}). Password verify karein."
+                        f"ESP32 login failed (HTTP {login_resp.status_code}). Verify the Admin Password."
                     )
 
             upload_headers = dict(headers)

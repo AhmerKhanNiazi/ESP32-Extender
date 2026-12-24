@@ -168,6 +168,47 @@ class TestWorkbenchApi(unittest.TestCase):
         self.assertEqual(resp.status_code, 400)
         self.assertFalse(resp.json()["ok"])
 
+    def test_push_ota_over_wifi_uses_root_login_password(self):
+        import tempfile
+        from unittest.mock import patch
+        import httpx
+        from ota_manager import push_ota_over_wifi
+
+        seen = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            seen.append((request.method, request.url.path, request.content))
+            if request.url.path == "/":
+                body = request.content.decode("utf-8")
+                self.assertIn("login_password=secret123", body)
+                return httpx.Response(
+                    303,
+                    headers={"Location": "/", "Set-Cookie": "session=abc123; Path=/"},
+                )
+            if request.url.path == "/api/ota-upload":
+                self.assertIn("session=abc123", request.headers.get("cookie", ""))
+                return httpx.Response(200, json={"ok": True, "msg": "Flashed ok"})
+            return httpx.Response(404)
+
+        transport = httpx.MockTransport(handler)
+        orig_client = httpx.Client
+
+        def fake_client(*args, **kwargs):
+            kwargs["transport"] = transport
+            return orig_client(*args, **kwargs)
+
+        with tempfile.NamedTemporaryFile(suffix=".bin", delete=False) as tf:
+            tf.write(b"\xE9" + b"\x00" * 300_000)
+            tmp_bin = tf.name
+
+        try:
+            with patch("ota_manager.httpx.Client", side_effect=fake_client):
+                res = push_ota_over_wifi("192.168.4.1", router_password="secret123", bin_path=tmp_bin)
+            self.assertTrue(res["ok"])
+            self.assertEqual([s[:2] for s in seen], [("POST", "/"), ("POST", "/api/ota-upload")])
+        finally:
+            os.unlink(tmp_bin)
+
 
 if __name__ == "__main__":
     unittest.main()
