@@ -3979,7 +3979,7 @@ static esp_err_t setup_get_handler(httpd_req_t *req)
 
     /* Sized for the worst case once the two escaped SSID fields are fixed-size
      * stack buffers (~1500 bytes); the default 1024 would risk truncation. */
-    char section[1536];
+    char section[4096];
 #if CONFIG_ETH_UPLINK
     snprintf(section, sizeof(section), SETUP_CHUNK_FORM,
         safe_ap_ssid, "", "");

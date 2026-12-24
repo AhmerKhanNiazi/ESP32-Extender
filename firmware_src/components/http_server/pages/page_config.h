@@ -380,15 +380,15 @@ r.readAsText(f);\
 /* Danger Zone section - uses %s for: web_bind_ap_chk, web_bind_sta_chk, web_bind_vpn_chk.
  * ETH_UPLINK variant labels the uplink checkbox "ETH" instead of "STA". */
 #define CONFIG_CHUNK_DANGER_COMMON_HEAD "\
-<div style='margin-top: 2rem; padding: 1rem; background: #fff3cd; border: 2px solid #ff9800; border-radius: 8px;'>\
-<h2 style='color: #ff6b00; margin-bottom: 0.5rem;'>&#x26A0; Danger Zone</h2>\
-<h3 style='font-size:1rem;color:#cc6600;margin:0.75rem 0 0.5rem;'>Web UI Access</h3>\
-<p style='margin-bottom:0.75rem;color:#666;font-size:0.9rem;'>Restrict which network interface can reach the web UI. Unchecking the interface you are currently using will lock you out (re-enable via console: <code>web_ui bind all</code>).</p>\
+<div style='margin-top: 24px; padding: 16px; background: rgba(245,158,11,0.08); border: 1px solid rgba(245,158,11,0.32); border-radius: 12px;'>\
+<h2 style='color: #FBBF24; margin: 0 0 8px 0; border: none; padding: 0;'>Danger Zone</h2>\
+<h3 style='font-size:13px;color:#FAFAFA;margin:8px 0 6px;'>Web UI Access</h3>\
+<p style='margin-bottom:12px;color:#94A3B8;font-size:12.5px;'>Restrict which network interface can reach the web UI. Unchecking the interface you are currently using will lock you out (re-enable via console: <code>web_ui bind all</code>).</p>\
 <form action='' method='GET'>\
 <input type='hidden' name='web_bind_save' value='1'/>\
 <table>\
-<tr><td style='color:#d32f2f;font-weight:bold;'>Interfaces</td><td>\
-<label style='margin-right:0.8rem;color:#666;'><input type='checkbox' name='web_bind_ap' value='1' %s> AP</label>"
+<tr><td style='color:#F87171;font-weight:600;'>Interfaces</td><td>\
+<label style='margin-right:12px;color:#FAFAFA;'><input type='checkbox' name='web_bind_ap' value='1' %s> AP</label>"
 
 #define CONFIG_CHUNK_DANGER_COMMON_TAIL "\
 <label style='color:#666;'><input type='checkbox' name='web_bind_vpn' value='1' %s> VPN</label>\

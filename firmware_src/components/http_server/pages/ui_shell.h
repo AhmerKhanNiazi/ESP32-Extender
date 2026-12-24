@@ -130,7 +130,7 @@ function rs(){w=c.width=innerWidth;h=c.height=innerHeight;}\
 rs();addEventListener('resize',rs);\
 function draw(){t+=0.014;x.clearRect(0,0,w,h);\
 var cx=w*0.56,cy=h*0.44;\
-for(var i=0;i<6;i++){var r=((t*36+i*56)%336);var al=Math.max(0,0.22*(1-r/336));\
+for(var i=0;i<6;i++){var v=t*36+i*56;var r=v-Math.floor(v/336)*336;var al=Math.max(0,0.22*(1-r/336));\
 x.beginPath();x.ellipse(cx,cy,r*1.35,r*0.52,-0.16,0,6.283);x.strokeStyle='rgba(255,255,255,'+al.toFixed(3)+')';x.lineWidth=1;x.stroke();}\
 for(var j=0;j<10;j++){var a=t*0.35+j*0.628;var px=cx+Math.cos(a)*(120+j*14)*1.2;var py=cy+Math.sin(a)*(48+j*6);\
 x.beginPath();x.arc(px,py,1.6,0,6.283);x.fillStyle='rgba(255,255,255,0.22)';x.fill();}\
