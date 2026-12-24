@@ -29,6 +29,9 @@ set "USER_VER="
 set /p "USER_VER=Press ENTER for %NEXT_VER% or type version (e.g. 2.6.5): "
 if not "%USER_VER%"=="" set "NEXT_VER=%USER_VER%"
 
+set "TEMP_LOGIN=N"
+set /p "TEMP_LOGIN=Shared/Lab PC? Wipe GitHub login right after push? (Y/N): "
+
 echo.
 echo Will bump firmware_src\VERSION to %NEXT_VER% and push to origin/main.
 set /p "CONFIRM=Continue? (Y/N): "
@@ -42,10 +45,26 @@ if /i not "%CONFIRM%"=="Y" (
 
 git add firmware_src/VERSION
 if errorlevel 1 goto :err
-git commit -m "chore: release firmware v%NEXT_VER%"
+
+set "GIT_ID="
+git config user.name >nul 2>&1
+if errorlevel 1 set "GIT_ID=-c user.name=AhmerKhanNiazi -c user.email=AhmerKhanNiazi@users.noreply.github.com"
+
+git %GIT_ID% commit -m "chore: release firmware v%NEXT_VER%"
 if errorlevel 1 goto :err
+
 git push origin main
-if errorlevel 1 goto :err
+set "PUSH_ERR=%errorlevel%"
+
+if /i "%TEMP_LOGIN%"=="Y" (
+    (
+        echo protocol=https
+        echo host=github.com
+    ) | git credential reject >nul 2>&1
+    echo [SECURITY] Temporary GitHub credentials cleared from this PC.
+)
+
+if not "%PUSH_ERR%"=="0" goto :err
 
 echo.
 echo [OK] Pushed v%NEXT_VER% to GitHub!
