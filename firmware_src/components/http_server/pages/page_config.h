@@ -407,9 +407,7 @@ r.readAsText(f);\
 </div>\
 <div style='margin-top: 24px; text-align: center;'>\
 <a href='/' class='btn-secondary' style='padding: 8px 20px; display: inline-flex; align-items: center; text-decoration: none;'>Back to Overview</a>\
-</div>" UI_SHELL_BODY_END "\
-</body>\
-</html>"
+</div>"
 
 #if CONFIG_ETH_UPLINK
 /* ETH_UPLINK: uplink checkbox labeled "ETH" (maps to RC_BIND_STA / web_bind_sta) */

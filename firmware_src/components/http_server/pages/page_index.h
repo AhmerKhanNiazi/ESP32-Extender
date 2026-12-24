@@ -62,7 +62,5 @@
 IDF_VER\
 " | <a href='https://github.com/AhmerKhanNiazi/ESP32-Extender' target='_blank' rel='noopener' style='color: #94A3B8; text-decoration: none;'>Source</a></span>\
 <script>(function(){function p(){fetch('/api/status',{cache:'no-store'}).then(function(r){return r.ok?r.json():null;}).then(function(d){if(!d||!d.ok)return;var rows=document.querySelectorAll('.status-table tr');rows.forEach(function(tr){var k=tr.cells[0]?tr.cells[0].textContent:'';if(k.indexOf('Uplink:')===0&&tr.cells[1]){tr.cells[1].innerHTML=d.uplink_connected?('<strong>Connected ('+d.rssi+' dBm)</strong>'):'<strong>Disconnected</strong>';}if(k.indexOf('AP Clients:')===0&&tr.cells[1]){tr.cells[1].textContent=d.clients;}});}).catch(function(){});}setInterval(p,5000);})();</script>\
-</div>" UI_SHELL_BODY_END "\
-</body>\
-</html>"
+</div>"
 

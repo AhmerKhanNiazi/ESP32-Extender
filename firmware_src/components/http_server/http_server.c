@@ -1979,13 +1979,14 @@ static esp_err_t index_get_handler(httpd_req_t *req)
     /* Footer */
     {
         const esp_app_desc_t *app_desc = esp_app_get_description();
-        char footer[512];
+        char footer[1024];
         snprintf(footer, sizeof(footer), INDEX_CHUNK_TAIL,
                  app_desc ? app_desc->version : "unknown",
                  app_desc ? app_desc->date : "",
                  app_desc ? app_desc->time : "");
         SEND_CHUNK(req, footer, HTTPD_RESP_USE_STRLEN);
     }
+    SEND_CHUNK(req, UI_SHELL_BODY_END "</body></html>", HTTPD_RESP_USE_STRLEN);
 
     /* End chunked response */
     SEND_CHUNK(req, NULL, 0);
@@ -2777,6 +2778,7 @@ static esp_err_t config_get_handler(httpd_req_t *req)
             (s_web_bind & RC_BIND_VPN) ? "checked" : "");
         SEND_CHUNK(req, danger, HTTPD_RESP_USE_STRLEN);
     }
+    SEND_CHUNK(req, UI_SHELL_BODY_END "</body></html>", HTTPD_RESP_USE_STRLEN);
 
     /* End chunked response */
     SEND_CHUNK(req, NULL, 0);
