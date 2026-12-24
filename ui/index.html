@@ -6,265 +6,313 @@
 <title>ESP32 Extender Workbench</title>
 <style>
   :root {
-    --bg-canvas: #08090A;
-    --bg-panel: #101215;
-    --bg-elevated: #171A1F;
-    --bg-input: #0C0E11;
-    --border-subtle: rgba(255,255,255,0.06);
-    --border-hover: rgba(255,255,255,0.14);
-    --text-primary: #E6EAF0;
-    --text-secondary: #9CA3AF;
-    --text-muted: #7C8492;
-    --accent: #3B82F6;
-    --accent-hover: #2563EB;
-    --accent-soft: rgba(59,130,246,0.12);
+    --bg-canvas: #09090B;
+    --bg-panel: #111114;
+    --bg-elevated: #18181B;
+    --bg-input: #0D0D10;
+    --border: rgba(255,255,255,0.09);
+    --border-hover: rgba(255,255,255,0.18);
+    --text-primary: #FAFAFA;
+    --text-secondary: #94A3B8;
+    --text-muted: #64748B;
+    --accent: #FAFAFA;
+    --accent-fg: #09090B;
+    --accent-hover: #E4E4E7;
+    --brand: #3B82F6;
+    --brand-soft: rgba(59,130,246,0.12);
     --ok: #22C55E;
     --ok-soft: rgba(34,197,94,0.12);
     --warn: #F59E0B;
     --warn-soft: rgba(245,158,11,0.12);
     --err: #EF4444;
     --err-soft: rgba(239,68,68,0.12);
-    --font-ui: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --shimmer-a: rgba(255,255,255,0.04);
+    --shimmer-b: rgba(255,255,255,0.10);
+    --font-ui: "Inter", "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     --font-mono: "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Consolas, monospace;
-    --r-sm: 6px;
-    --r-md: 8px;
-    --r-lg: 12px;
-    --shadow-pop: 0 12px 32px rgba(0,0,0,0.45);
+    --r-card: 16px;
+    --r-inner: 8px;
+    --ease: 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
   }
   [data-theme="light"] {
-    --bg-canvas: #F6F7F9;
+    --bg-canvas: #FAFAFA;
     --bg-panel: #FFFFFF;
-    --bg-elevated: #F0F2F5;
+    --bg-elevated: #F4F4F5;
     --bg-input: #FFFFFF;
-    --border-subtle: rgba(0,0,0,0.08);
-    --border-hover: rgba(0,0,0,0.16);
-    --text-primary: #111827;
-    --text-secondary: #4B5563;
-    --text-muted: #6B7280;
-    --accent: #2563EB;
-    --accent-hover: #1D4ED8;
-    --accent-soft: rgba(37,99,235,0.10);
-    --ok: #15803D;
+    --border: rgba(0,0,0,0.08);
+    --border-hover: rgba(0,0,0,0.18);
+    --text-primary: #09090B;
+    --text-secondary: #64748B;
+    --text-muted: #64748B;
+    --accent: #18181B;
+    --accent-fg: #FAFAFA;
+    --accent-hover: #27272A;
+    --brand: #2563EB;
+    --brand-soft: rgba(37,99,235,0.08);
+    --ok: #16A34A;
     --ok-soft: rgba(22,163,74,0.10);
-    --warn: #B45309;
+    --warn: #D97706;
     --warn-soft: rgba(217,119,6,0.10);
-    --err: #B91C1C;
+    --err: #DC2626;
     --err-soft: rgba(220,38,38,0.10);
-    --shadow-pop: 0 12px 28px rgba(15,23,42,0.12);
+    --shimmer-a: rgba(0,0,0,0.04);
+    --shimmer-b: rgba(0,0,0,0.09);
   }
   * { box-sizing: border-box; }
   html, body {
-    margin: 0; padding: 0; height: 100%;
+    margin: 0; padding: 0; min-height: 100%;
     background: var(--bg-canvas); color: var(--text-primary);
     font-family: var(--font-ui); font-size: 14px; line-height: 1.5;
     -webkit-font-smoothing: antialiased;
   }
+  h1, h2, h3 { letter-spacing: -0.02em; margin: 0; font-weight: 600; }
   .mono { font-family: var(--font-mono); }
   .tnum { font-variant-numeric: tabular-nums; }
-  button, input, select { font-family: inherit; font-size: 13px; color: inherit; }
+  button, input, select { font-family: inherit; font-size: 13.5px; color: inherit; }
   button:focus-visible, input:focus-visible, select:focus-visible {
-    outline: 2px solid var(--accent); outline-offset: 2px;
+    outline: 2px solid var(--brand); outline-offset: 2px;
   }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { transition: none !important; animation: none !important; }
   }
 
-  .app { display: grid; grid-template-columns: 228px 1fr; min-height: 100vh; }
+  /* 8pt Layout Shell */
+  .app { display: grid; grid-template-columns: 248px 1fr; min-height: 100vh; }
   .sidebar {
-    background: var(--bg-panel); border-right: 1px solid var(--border-subtle);
-    padding: 16px 12px; display: flex; flex-direction: column; gap: 16px;
+    background: var(--bg-panel); border-right: 1px solid var(--border);
+    padding: 24px 16px; display: flex; flex-direction: column; gap: 24px;
   }
-  .brand { display: flex; align-items: center; gap: 10px; padding: 4px 8px; }
-  .brand-icon {
-    width: 28px; height: 28px; border-radius: var(--r-sm);
-    background: var(--accent-soft); color: var(--accent);
-    display: grid; place-items: center; flex-shrink: 0;
+  .brand { display: flex; align-items: center; gap: 12px; padding: 0 8px; }
+  .brand-mark {
+    width: 32px; height: 32px; border-radius: var(--r-inner);
+    background: var(--bg-elevated); border: 1px solid var(--border);
+    display: grid; place-items: center; color: var(--text-primary); flex-shrink: 0;
   }
-  .brand-title { font-weight: 600; font-size: 14px; letter-spacing: -0.01em; line-height: 1.2; }
-  .brand-sub { font-size: 11px; color: var(--text-secondary); }
+  .brand-title { font-weight: 600; font-size: 14px; letter-spacing: -0.02em; line-height: 1.25; }
+  .brand-sub { font-size: 12px; color: var(--text-muted); }
+
   .nav { display: flex; flex-direction: column; gap: 4px; }
   .nav-btn {
-    width: 100%; border: 1px solid transparent; background: transparent; color: var(--text-secondary);
-    padding: 8px 10px; min-height: 36px; border-radius: var(--r-sm); cursor: pointer;
-    display: flex; align-items: center; gap: 10px; text-align: left; font-weight: 500; font-size: 13px;
-    transition: background 120ms ease, color 120ms ease;
+    width: 100%; min-height: 40px; padding: 8px 12px; border-radius: var(--r-inner);
+    border: 1px solid transparent; background: transparent; color: var(--text-secondary);
+    cursor: pointer; display: flex; align-items: center; gap: 10px;
+    text-align: left; font-weight: 500; font-size: 13.5px;
+    transition: background var(--ease), color var(--ease), border-color var(--ease), transform var(--ease);
   }
   .nav-btn:hover { background: var(--bg-elevated); color: var(--text-primary); }
-  .nav-btn.active { background: var(--accent-soft); color: var(--accent); border-color: rgba(59,130,246,0.20); }
-  .nav-btn svg { width: 15px; height: 15px; flex-shrink: 0; }
-  .sidebar-footer {
-    margin-top: auto; padding-top: 12px; border-top: 1px solid var(--border-subtle);
-    display: flex; flex-direction: column; gap: 8px;
-  }
+  .nav-btn:active { transform: scale(0.98); }
+  .nav-btn.active { background: var(--bg-elevated); color: var(--text-primary); border-color: var(--border); }
+  .nav-btn svg { width: 16px; height: 16px; flex-shrink: 0; opacity: 0.85; }
+  .sidebar-footer { margin-top: auto; padding-top: 16px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px; }
 
   .main { display: flex; flex-direction: column; min-width: 0; }
   .topbar {
     position: sticky; top: 0; z-index: 20;
-    background: var(--bg-panel); border-bottom: 1px solid var(--border-subtle);
-    padding: 12px 24px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    background: var(--bg-panel); border-bottom: 1px solid var(--border);
+    padding: 16px 32px; display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
   }
-  .page-title { font-size: 16px; font-weight: 600; letter-spacing: -0.01em; margin: 0; }
+  .page-title { font-size: 18px; font-weight: 600; letter-spacing: -0.02em; }
   .top-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-  .content { padding: 20px 24px 36px; max-width: 1020px; width: 100%; display: flex; flex-direction: column; gap: 16px; }
+  .content { padding: 24px 32px 48px; max-width: 1080px; width: 100%; display: flex; flex-direction: column; gap: 24px; }
+
+  /* Bento Grid & Concentric Cards (16px outer, 8px inner, >=20px padding) */
+  .bento-hero { display: grid; grid-template-columns: 1.25fr 2fr; gap: 16px; }
+  .bento-kpis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+  .card {
+    background: var(--bg-panel); border: 1px solid var(--border);
+    border-radius: var(--r-card); padding: 24px; display: flex; flex-direction: column; gap: 16px;
+    transition: border-color var(--ease);
+  }
+  .kpi-card {
+    background: var(--bg-panel); border: 1px solid var(--border);
+    border-radius: var(--r-card); padding: 20px; display: flex; flex-direction: column; justify-content: space-between; gap: 8px; min-width: 0;
+  }
+  .kpi-label { font-size: 12px; font-weight: 500; color: var(--text-muted); letter-spacing: 0.01em; }
+  .kpi-val { font-size: 22px; font-weight: 600; letter-spacing: -0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .kpi-meta { font-size: 12px; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* Interactive 3D Isometric Hardware Node (Pure CSS 3D, zero heavy shadows) */
+  .hw-stage {
+    background: var(--bg-panel); border: 1px solid var(--border);
+    border-radius: var(--r-card); padding: 24px; display: flex; flex-direction: column; justify-content: space-between; gap: 16px;
+    perspective: 720px; overflow: hidden;
+  }
+  .hw-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .hw-3d-wrap { display: grid; place-items: center; min-height: 112px; }
+  .hw-board {
+    width: 144px; height: 84px; border-radius: var(--r-inner);
+    background: var(--bg-elevated); border: 1px solid var(--border-hover);
+    transform: rotateX(34deg) rotateZ(-22deg);
+    transition: transform 350ms cubic-bezier(0.2, 0.8, 0.2, 1), border-color var(--ease);
+    position: relative; padding: 10px; display: flex; flex-direction: column; justify-content: space-between;
+  }
+  .hw-stage:hover .hw-board { transform: rotateX(26deg) rotateZ(-14deg) translateY(-2px); }
+  .hw-chip {
+    width: 42px; height: 32px; border-radius: 4px; background: var(--bg-canvas);
+    border: 1px solid var(--border); display: grid; place-items: center;
+    font-size: 9px; font-family: var(--font-mono); color: var(--text-muted);
+  }
+  .hw-led {
+    position: absolute; top: 10px; right: 10px; width: 8px; height: 8px;
+    border-radius: 9999px; background: var(--text-muted); transition: background var(--ease);
+  }
+  .hw-led.on { background: var(--ok); }
+  .hw-pins { display: flex; justify-content: space-between; gap: 4px; }
+  .hw-pins span { width: 6px; height: 4px; border-radius: 2px; background: var(--border-hover); }
+
+  /* Skeleton Shimmer Loaders */
+  .skeleton {
+    display: inline-block; width: 84px; height: 22px; border-radius: 6px;
+    background: linear-gradient(90deg, var(--shimmer-a) 25%, var(--shimmer-b) 50%, var(--shimmer-a) 75%);
+    background-size: 200% 100%; animation: shimmer 1.2s infinite linear;
+  }
+  @keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
 
   .pill {
-    display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px;
-    border-radius: 9999px; font-size: 11.5px; font-weight: 500;
+    display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; min-height: 28px;
+    border-radius: 9999px; font-size: 12px; font-weight: 500; border: 1px solid transparent;
   }
   .pill.ok { background: var(--ok-soft); color: var(--ok); }
   .pill.warn { background: var(--warn-soft); color: var(--warn); }
   .pill.err { background: var(--err-soft); color: var(--err); }
-  .dot { width: 7px; height: 7px; border-radius: 9999px; background: currentColor; flex-shrink: 0; }
+  .dot { width: 6px; height: 6px; border-radius: 9999px; background: currentColor; }
 
-  .kpi-strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
-  .kpi {
-    background: var(--bg-panel); border: 1px solid var(--border-subtle);
-    border-radius: var(--r-md); padding: 12px 14px; min-width: 0;
-  }
-  .kpi-label { font-size: 11px; font-weight: 500; text-transform: uppercase; letter-spacing: 0.03em; color: var(--text-secondary); margin-bottom: 4px; }
-  .kpi-val { font-size: 16px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .kpi-meta { font-size: 11.5px; color: var(--text-muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .card-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+  .card-title { font-size: 16px; font-weight: 600; letter-spacing: -0.02em; }
+  .divider { height: 1px; background: var(--border); }
 
-  .card {
-    background: var(--bg-panel); border: 1px solid var(--border-subtle);
-    border-radius: var(--r-md); padding: 16px 20px; display: flex; flex-direction: column; gap: 14px;
-  }
-  .card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-  .card-title { font-size: 15px; font-weight: 600; letter-spacing: -0.01em; margin: 0; }
-  .divider { height: 1px; background: var(--border-subtle); }
-
-  .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
-  .field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-  .field-label { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 500; color: var(--text-secondary); }
+  .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+  .field { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  .field-label { display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 500; color: var(--text-secondary); }
   .input-wrap { position: relative; display: flex; align-items: center; }
   .input, .select {
-    width: 100%; min-height: 36px; padding: 7px 10px; border-radius: var(--r-sm);
-    background: var(--bg-input); border: 1px solid var(--border-subtle);
-    color: var(--text-primary); font-size: 13px; transition: border-color 120ms ease;
+    width: 100%; min-height: 40px; padding: 8px 12px; border-radius: var(--r-inner);
+    background: var(--bg-input); border: 1px solid var(--border);
+    color: var(--text-primary); font-size: 13.5px;
+    transition: border-color var(--ease), background var(--ease);
   }
   .input:hover, .select:hover { border-color: var(--border-hover); }
-  .input.has-eye { padding-right: 36px; }
+  .input.has-eye { padding-right: 42px; }
   .eye-btn {
-    position: absolute; right: 4px; width: 28px; height: 28px; border: 0; background: transparent;
-    color: var(--text-secondary); border-radius: 4px; cursor: pointer; display: grid; place-items: center;
+    position: absolute; right: 4px; width: 32px; height: 32px; border: 0; background: transparent;
+    color: var(--text-muted); border-radius: 6px; cursor: pointer; display: grid; place-items: center;
+    transition: background var(--ease), color var(--ease), transform var(--ease);
   }
   .eye-btn:hover { background: var(--bg-elevated); color: var(--text-primary); }
+  .eye-btn:active { transform: scale(0.95); }
 
   .seg {
-    display: inline-flex; background: var(--bg-elevated); padding: 2px;
-    border-radius: var(--r-sm); border: 1px solid var(--border-subtle); gap: 2px;
+    display: inline-flex; background: var(--bg-elevated); padding: 4px;
+    border-radius: var(--r-inner); border: 1px solid var(--border); gap: 4px;
   }
   .seg-btn {
-    border: 0; background: transparent; color: var(--text-secondary); padding: 6px 12px;
-    min-height: 30px; border-radius: 4px; font-weight: 500; font-size: 12px; cursor: pointer;
-    transition: background 120ms ease, color 120ms ease;
+    border: 0; background: transparent; color: var(--text-secondary); padding: 6px 14px;
+    min-height: 32px; border-radius: 6px; font-weight: 500; font-size: 12.5px; cursor: pointer;
+    transition: background var(--ease), color var(--ease), transform var(--ease);
   }
-  .seg-btn.active { background: var(--bg-panel); color: var(--text-primary); box-shadow: 0 1px 2px rgba(0,0,0,0.2); }
+  .seg-btn:hover { color: var(--text-primary); }
+  .seg-btn:active { transform: scale(0.98); }
+  .seg-btn.active { background: var(--bg-panel); color: var(--text-primary); border: 1px solid var(--border); }
 
   .toggle-row {
-    display: flex; align-items: center; justify-content: space-between; gap: 12px;
-    padding: 10px 0; border-bottom: 1px solid var(--border-subtle);
+    display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    padding: 12px 0; border-bottom: 1px solid var(--border);
   }
   .toggle-row:last-child { border-bottom: 0; padding-bottom: 0; }
   .toggle-info { display: flex; align-items: center; gap: 8px; }
-  .toggle-name { font-weight: 500; font-size: 13px; }
+  .toggle-name { font-weight: 500; font-size: 13.5px; }
   .switch {
-    position: relative; width: 40px; height: 22px; border-radius: 9999px;
+    position: relative; width: 44px; height: 24px; border-radius: 9999px;
     background: var(--bg-elevated); border: 1px solid var(--border-hover);
-    cursor: pointer; flex-shrink: 0; padding: 0; transition: background 140ms ease, border-color 140ms ease;
+    cursor: pointer; flex-shrink: 0; padding: 0;
+    transition: background var(--ease), border-color var(--ease), transform var(--ease);
   }
+  .switch:active { transform: scale(0.96); }
   .switch::after {
-    content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px;
-    border-radius: 9999px; background: var(--text-secondary); transition: transform 140ms ease, background 140ms ease;
+    content: ""; position: absolute; top: 2px; left: 2px; width: 18px; height: 18px;
+    border-radius: 9999px; background: var(--text-muted); transition: transform var(--ease), background var(--ease);
   }
-  .switch[aria-checked="true"] { background: var(--accent); border-color: var(--accent); }
-  .switch[aria-checked="true"]::after { transform: translateX(18px); background: #FFFFFF; }
+  .switch[aria-checked="true"] { background: var(--brand); border-color: var(--brand); }
+  .switch[aria-checked="true"]::after { transform: translateX(20px); background: #FFFFFF; }
 
   .btn {
     display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-    min-height: 36px; padding: 7px 14px; border-radius: var(--r-sm);
-    font-weight: 500; font-size: 13px; cursor: pointer; border: 1px solid var(--border-subtle);
+    min-height: 40px; padding: 8px 16px; border-radius: var(--r-inner);
+    font-weight: 500; font-size: 13.5px; cursor: pointer; border: 1px solid var(--border);
     background: var(--bg-elevated); color: var(--text-primary);
-    transition: background 120ms ease, border-color 120ms ease;
+    transition: background var(--ease), border-color var(--ease), transform var(--ease);
   }
   .btn:hover:not(:disabled) { border-color: var(--border-hover); }
-  .btn:disabled { cursor: not-allowed; color: var(--text-muted); opacity: 0.72; }
-  .btn-primary { background: var(--accent); border-color: var(--accent); color: #FFFFFF; }
+  .btn:active:not(:disabled) { transform: scale(0.98); }
+  .btn:disabled { cursor: not-allowed; color: var(--text-muted); opacity: 0.65; }
+  .btn-primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
   .btn-primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
   .btn-danger { background: var(--err-soft); border-color: rgba(239,68,68,0.3); color: var(--err); }
-  .btn-sm { min-height: 32px; padding: 5px 10px; font-size: 12px; }
-  .actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-
-  .spinner {
-    width: 13px; height: 13px; border: 2px solid currentColor; border-right-color: transparent;
-    border-radius: 9999px; animation: spin 0.7s linear infinite; display: inline-block;
-  }
-  @keyframes spin { to { transform: rotate(360deg); } }
+  .btn-sm { min-height: 36px; padding: 6px 12px; font-size: 12.5px; }
+  .actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 
   .help-wrap { position: relative; display: inline-flex; }
   .help-btn {
-    width: 16px; height: 16px; border-radius: 9999px; border: 1px solid var(--border-hover);
-    background: transparent; color: var(--text-secondary); font-size: 10px; font-weight: 600;
+    width: 18px; height: 18px; border-radius: 9999px; border: 1px solid var(--border);
+    background: transparent; color: var(--text-muted); font-size: 11px; font-weight: 600;
     cursor: pointer; display: grid; place-items: center; padding: 0;
+    transition: border-color var(--ease), color var(--ease);
   }
+  .help-btn:hover { border-color: var(--border-hover); color: var(--text-primary); }
   .help-pop {
     position: absolute; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%);
-    width: 240px; padding: 10px 12px; border-radius: var(--r-md);
-    background: var(--bg-elevated); border: 1px solid var(--border-hover);
-    box-shadow: var(--shadow-pop); font-size: 12px; color: var(--text-primary);
-    z-index: 50; display: none; font-weight: 400; line-height: 1.45;
+    width: 248px; padding: 12px; border-radius: var(--r-inner);
+    background: var(--bg-panel); border: 1px solid var(--border-hover);
+    font-size: 12px; color: var(--text-secondary); z-index: 50; display: none; font-weight: 400; line-height: 1.5;
   }
   .help-wrap:hover .help-pop, .help-wrap.pinned .help-pop { display: block; }
 
   .console-box {
-    background: #060708; color: #D1D5DB; border: 1px solid var(--border-subtle);
-    border-radius: var(--r-sm); padding: 12px; min-height: 240px; max-height: 380px;
-    overflow: auto; font-family: var(--font-mono); font-size: 12px; line-height: 1.5; white-space: pre-wrap; word-break: break-word;
+    background: var(--bg-input); color: var(--text-primary); border: 1px solid var(--border);
+    border-radius: var(--r-inner); padding: 16px; min-height: 240px; max-height: 380px;
+    overflow: auto; font-family: var(--font-mono); font-size: 12px; line-height: 1.6; white-space: pre-wrap; word-break: break-word;
   }
-  [data-theme="light"] .console-box { background: #111827; color: #E5E7EB; }
 
   .banner {
-    display: none; padding: 12px 14px; border-radius: var(--r-md);
-    align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: 13px;
+    display: none; padding: 16px 20px; border-radius: var(--r-card);
+    align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; font-size: 13.5px;
   }
   .banner.show { display: flex; }
-  .banner.empty { background: var(--bg-elevated); border: 1px solid var(--border-subtle); color: var(--text-secondary); }
+  .banner.empty { background: var(--bg-panel); border: 1px solid var(--border); color: var(--text-secondary); }
   .banner.err { background: var(--err-soft); border: 1px solid rgba(239,68,68,0.28); color: var(--err); }
 
-  .view { display: none; flex-direction: column; gap: 16px; }
+  .view { display: none; flex-direction: column; gap: 24px; }
   .view.active { display: flex; }
 
-  .toast-stack { position: fixed; right: 20px; bottom: 20px; z-index: 80; display: flex; flex-direction: column; gap: 8px; max-width: 340px; }
+  .toast-stack { position: fixed; right: 24px; bottom: 24px; z-index: 80; display: flex; flex-direction: column; gap: 8px; max-width: 360px; }
   .toast {
-    background: var(--bg-elevated); color: var(--text-primary); border: 1px solid var(--border-hover);
-    border-left: 3px solid var(--accent); padding: 10px 14px; border-radius: var(--r-md);
-    box-shadow: var(--shadow-pop); font-size: 13px;
+    background: var(--bg-panel); color: var(--text-primary); border: 1px solid var(--border-hover);
+    border-left: 3px solid var(--brand); padding: 12px 16px; border-radius: var(--r-inner); font-size: 13px;
   }
   .toast.ok { border-left-color: var(--ok); }
   .toast.err { border-left-color: var(--err); }
 
   .modal-backdrop {
-    position: fixed; inset: 0; background: rgba(0,0,0,0.6); z-index: 90;
+    position: fixed; inset: 0; background: rgba(0,0,0,0.65); z-index: 90;
     display: none; align-items: center; justify-content: center; padding: 16px;
   }
   .modal-backdrop.open { display: flex; }
   .modal {
     width: 100%; max-width: 420px; background: var(--bg-panel); border: 1px solid var(--border-hover);
-    border-radius: var(--r-lg); padding: 20px; box-shadow: var(--shadow-pop); display: flex; flex-direction: column; gap: 14px;
+    border-radius: var(--r-card); padding: 24px; display: flex; flex-direction: column; gap: 16px;
   }
-  .modal h3 { margin: 0; font-size: 16px; }
-  .modal p { margin: 0; color: var(--text-secondary); font-size: 13px; }
+  .modal h3 { font-size: 16px; }
+  .modal p { margin: 0; color: var(--text-secondary); font-size: 13.5px; }
 
-  @media (max-width: 860px) {
+  @media (max-width: 900px) {
     .app { grid-template-columns: 1fr; }
-    .sidebar { flex-direction: row; align-items: center; flex-wrap: wrap; border-right: 0; border-bottom: 1px solid var(--border-subtle); padding: 10px 12px; gap: 8px; }
+    .sidebar { flex-direction: row; align-items: center; flex-wrap: wrap; border-right: 0; border-bottom: 1px solid var(--border); padding: 12px 16px; gap: 8px; }
     .nav { flex-direction: row; flex-wrap: wrap; }
-    .nav-btn { width: auto; min-height: 40px; }
+    .nav-btn { width: auto; }
     .sidebar-footer { margin-top: 0; padding-top: 0; border-top: 0; flex-direction: row; margin-left: auto; }
-    .kpi-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .bento-hero { grid-template-columns: 1fr; }
     .grid-2 { grid-template-columns: 1fr; }
-    .content { padding: 16px; }
-    .btn, .input, .select { min-height: 40px; }
+    .topbar, .content { padding: 16px; }
   }
 </style>
 </head>
@@ -272,7 +320,7 @@
 <div class="app">
   <aside class="sidebar" aria-label="Sidebar navigation">
     <div class="brand">
-      <div class="brand-icon" aria-hidden="true">
+      <div class="brand-mark" aria-hidden="true">
         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><circle cx="12" cy="20" r="1"/></svg>
       </div>
       <div>
@@ -311,7 +359,7 @@
       <div class="top-actions">
         <span class="pill warn tnum" id="liveBadge"><span class="dot"></span><span>Connecting</span></span>
         <button class="btn btn-sm" id="liveToggleBtn" type="button">Pause Live</button>
-        <select class="select" id="portSelect" style="width:auto;min-width:130px;min-height:32px" aria-label="Select COM port">
+        <select class="select" id="portSelect" style="width:auto;min-width:140px" aria-label="Select COM port">
           <option value="">Scanning...</option>
         </select>
         <button class="btn btn-sm" id="refreshBtn" type="button">Refresh</button>
@@ -319,26 +367,44 @@
     </header>
 
     <div class="content">
-      <section class="kpi-strip" aria-label="Live telemetry">
-        <div class="kpi">
-          <div class="kpi-label">Uplink Signal</div>
-          <div class="kpi-val tnum" id="kpiUplink">-</div>
-          <div class="kpi-meta mono tnum" id="kpiUplinkMeta">Waiting for device</div>
+      <!-- Bento Hero: 3D Hardware Node + 2x2 Live Telemetry -->
+      <section class="bento-hero" aria-label="Live hardware telemetry">
+        <div class="hw-stage">
+          <div class="hw-head">
+            <span class="kpi-label">Hardware Twin</span>
+            <span class="kpi-meta mono tnum" id="hwNodeIp">192.168.4.1</span>
+          </div>
+          <div class="hw-3d-wrap" aria-hidden="true">
+            <div class="hw-board">
+              <div class="hw-led" id="hwLed"></div>
+              <div class="hw-chip">ESP32</div>
+              <div class="hw-pins"><span></span><span></span><span></span><span></span><span></span><span></span></div>
+            </div>
+          </div>
+          <div class="kpi-meta" id="hwSub">Waiting for live telemetry</div>
         </div>
-        <div class="kpi">
-          <div class="kpi-label">Connected Clients</div>
-          <div class="kpi-val tnum" id="kpiClients">-</div>
-          <div class="kpi-meta tnum" id="kpiClientsMeta">Max 8 stations</div>
-        </div>
-        <div class="kpi">
-          <div class="kpi-label">Free Heap</div>
-          <div class="kpi-val mono tnum" id="kpiHeap">-</div>
-          <div class="kpi-meta mono tnum" id="kpiUptime">Uptime: -</div>
-        </div>
-        <div class="kpi">
-          <div class="kpi-label">Firmware</div>
-          <div class="kpi-val mono tnum" id="kpiFw">-</div>
-          <div class="kpi-meta mono tnum" id="kpiFwMeta">Target: 192.168.4.1</div>
+
+        <div class="bento-kpis">
+          <div class="kpi-card">
+            <div class="kpi-label">Uplink Signal</div>
+            <div class="kpi-val tnum" id="kpiUplink"><span class="skeleton"></span></div>
+            <div class="kpi-meta mono tnum" id="kpiUplinkMeta">Checking link</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Connected Clients</div>
+            <div class="kpi-val tnum" id="kpiClients"><span class="skeleton"></span></div>
+            <div class="kpi-meta tnum" id="kpiClientsMeta">Max 8 stations</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Free Heap</div>
+            <div class="kpi-val mono tnum" id="kpiHeap"><span class="skeleton"></span></div>
+            <div class="kpi-meta mono tnum" id="kpiUptime">Uptime: -</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Firmware</div>
+            <div class="kpi-val mono tnum" id="kpiFw"><span class="skeleton"></span></div>
+            <div class="kpi-meta mono tnum" id="kpiFwMeta">Target: 192.168.4.1</div>
+          </div>
         </div>
       </section>
 
@@ -368,7 +434,7 @@
               <div class="input-wrap">
                 <input class="input has-eye" id="staPass" type="password" placeholder="Main router password" autocomplete="off">
                 <button class="eye-btn" type="button" data-eye="staPass" aria-label="Toggle password visibility">
-                  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
                 </button>
               </div>
             </div>
@@ -381,7 +447,7 @@
               <div class="input-wrap">
                 <input class="input has-eye" id="apPass" type="password" placeholder="Minimum 8 characters" autocomplete="off">
                 <button class="eye-btn" type="button" data-eye="apPass" aria-label="Toggle password visibility">
-                  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
                 </button>
               </div>
             </div>
@@ -426,7 +492,7 @@
               <div class="input-wrap">
                 <input class="input has-eye" id="webPass" type="password" placeholder="Optional strong password" autocomplete="off">
                 <button class="eye-btn" type="button" data-eye="webPass" aria-label="Toggle password visibility">
-                  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
                 </button>
               </div>
             </div>
@@ -491,12 +557,12 @@
             </div>
           </div>
           <div class="grid-2">
-            <div class="kpi">
+            <div class="kpi-card">
               <div class="kpi-label">Local Staged Binary</div>
               <div class="kpi-val mono tnum" id="otaLocalHash">-</div>
               <div class="kpi-meta tnum" id="otaLocalMeta">-</div>
             </div>
-            <div class="kpi">
+            <div class="kpi-card">
               <div class="kpi-label">GitHub Release</div>
               <div class="kpi-val mono tnum" id="otaOnlineHash">Not checked</div>
               <div class="kpi-meta tnum" id="otaOnlineMeta">AhmerKhanNiazi/ESP32-Extender</div>
@@ -524,7 +590,7 @@
               <div class="input-wrap">
                 <input class="input has-eye" id="otaPass" type="password" placeholder="Required if password is set">
                 <button class="eye-btn" type="button" data-eye="otaPass" aria-label="Toggle password visibility">
-                  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
                 </button>
               </div>
             </div>
@@ -607,7 +673,6 @@
     flash: "USB Flash & Log",
   };
 
-  // Theme persistence
   const savedTheme = localStorage.getItem("esp32_theme") || "dark";
   document.documentElement.setAttribute("data-theme", savedTheme);
   const syncThemeBtn = () => {
@@ -714,6 +779,7 @@
       $("hostname").value = p.hostname;
       $("apIp").value = p.ap_ip;
       $("otaHost").value = p.ap_ip;
+      $("hwNodeIp").textContent = p.ap_ip;
       toast(`Loaded preset: ${p.label}`, "ok");
     });
   });
@@ -745,7 +811,7 @@
   async function withBusy(btn, busyText, fn) {
     const orig = btn.innerHTML;
     btn.disabled = true;
-    btn.innerHTML = `<span class="spinner" aria-hidden="true"></span><span>${busyText}</span>`;
+    btn.innerHTML = `<span class="skeleton" style="width:16px;height:16px;border-radius:9999px"></span><span>${busyText}</span>`;
     try { return await fn(); }
     finally { btn.disabled = false; btn.innerHTML = orig; }
   }
@@ -786,18 +852,26 @@
     if (live.source === "wifi") {
       badge.className = "pill ok tnum";
       badge.innerHTML = `<span class="dot"></span><span>Live · Wi-Fi (${live.host})</span>`;
+      $("hwLed").classList.add("on");
+      $("hwSub").textContent = `Connected over Wi-Fi (${live.host})`;
       hideBanner();
     } else if (live.source === "usb") {
       badge.className = "pill ok tnum";
       badge.innerHTML = `<span class="dot"></span><span>Live · USB (${live.port})</span>`;
+      $("hwLed").classList.add("on");
+      $("hwSub").textContent = `Connected over USB (${live.port})`;
       hideBanner();
     } else if (live.source === "wifi-legacy") {
       badge.className = "pill warn tnum";
       badge.innerHTML = `<span class="dot"></span><span>Wi-Fi (${live.host})</span>`;
+      $("hwLed").classList.add("on");
+      $("hwSub").textContent = `Legacy firmware (${live.host})`;
       hideBanner();
     } else {
       badge.className = "pill err tnum";
       badge.innerHTML = `<span class="dot"></span><span>Disconnected</span>`;
+      $("hwLed").classList.remove("on");
+      $("hwSub").textContent = "Device offline";
       showBanner("empty", "No ESP32 detected over Wi-Fi or USB. Connect your ESP32 via USB or join its Wi-Fi AP.", "Retry", pollLive);
     }
 
@@ -835,6 +909,7 @@
       $("kpiFw").textContent = `v${t.version}`;
       $("sideVer").textContent = `v${t.version}`;
       $("kpiFwMeta").textContent = `AP: ${t.ap_ip || "192.168.4.1"}`;
+      $("hwNodeIp").textContent = t.ap_ip || "192.168.4.1";
     }
   }
 
@@ -859,7 +934,7 @@
       const data = await api("/api/health");
       data.presets.forEach((p) => { state.presets[p.id] = p; });
       updateStagedFw(data.firmware);
-      if (data.firmware && data.firmware.exists && $("kpiFw").textContent === "-") {
+      if (data.firmware && data.firmware.exists) {
         $("kpiFw").textContent = `v${data.firmware.version || "?"}`;
       }
       const sel = $("portSelect");
@@ -914,6 +989,7 @@
       const res = await api("/api/serial/configure", { method: "POST", body: JSON.stringify(payload) });
       appendLog(res.log);
       $("otaHost").value = payload.ap_ip || "192.168.4.1";
+      $("hwNodeIp").textContent = $("otaHost").value;
       toast("Configuration applied and device restarted.", "ok");
       pollLive();
     } catch (err) {
