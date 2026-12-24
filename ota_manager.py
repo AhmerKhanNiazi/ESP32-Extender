@@ -13,33 +13,53 @@ INFO_PATH = os.path.join(FW_DIR, "build_info.txt")
 
 DEFAULT_REPO = "martin-ger/esp32_nat_router"
 DEFAULT_BRANCH = "master"
+ALLOWED_OTA_REPOS = frozenset({DEFAULT_REPO})
+ALLOWED_OTA_BRANCHES = frozenset({"master", "main"})
+
+_RFC1918_NETS = (
+    ipaddress.IPv4Network("192.168.0.0/16"),
+    ipaddress.IPv4Network("10.0.0.0/8"),
+    ipaddress.IPv4Network("172.16.0.0/12"),
+)
 
 MIN_FW_BYTES = 100 * 1024
 MAX_FW_BYTES = 1800 * 1024
 ESP32_IMAGE_MAGIC = 0xE9
 
-_HOST_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$")
+_LOCAL_HOST_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.local$", re.IGNORECASE)
 
 
 def validate_host(host: str) -> str:
     clean = (host or "").strip()
     if not clean:
         raise ValueError("ESP32 IP ya hostname khaali nahi ho sakta.")
+    if any(ord(ch) < 32 or ord(ch) == 127 for ch in clean):
+        raise ValueError("Invalid control characters in host.")
     try:
-        ipaddress.IPv4Address(clean)
-        return clean
-    except ValueError:
+        ip = ipaddress.IPv4Address(clean)
+        if any(ip in net for net in _RFC1918_NETS):
+            return str(ip)
+        raise ValueError(
+            f"Blocked non-LAN IP '{clean}' (SSRF protection). Sirf private LAN IPv4 (192.168.x.x / 10.x.x.x / 172.16-31.x.x) allowed hai."
+        )
+    except ipaddress.AddressValueError:
         pass
-    if _HOST_RE.match(clean):
-        return clean
-    raise ValueError(f"Invalid ESP32 host '{clean}'. Valid IPv4 (e.g. 192.168.4.1) ya hostname dalein.")
+    if _LOCAL_HOST_RE.match(clean):
+        return clean.lower()
+    raise ValueError(
+        f"Invalid ESP32 host '{clean}'. Sirf private LAN IPv4 (e.g. 192.168.4.1) ya '*.local' hostname allowed hai."
+    )
 
 
 def validate_repo_ref(repo: str, branch: str):
-    if not re.match(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$", repo or ""):
-        raise ValueError("Invalid GitHub repo format. Expected 'owner/repo'.")
-    if not re.match(r"^[A-Za-z0-9_./-]+$", branch or "") or ".." in branch:
-        raise ValueError("Invalid branch name.")
+    if (repo or "") not in ALLOWED_OTA_REPOS:
+        raise ValueError(
+            f"Blocked unapproved OTA repo '{repo}'. Sirf allowlisted repo ({', '.join(sorted(ALLOWED_OTA_REPOS))}) allowed hai."
+        )
+    if (branch or "") not in ALLOWED_OTA_BRANCHES:
+        raise ValueError(
+            f"Blocked unapproved OTA branch '{branch}'. Sirf {', '.join(sorted(ALLOWED_OTA_BRANCHES))} allowed hai."
+        )
 
 
 def parse_build_info(text: str) -> dict:

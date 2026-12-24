@@ -465,6 +465,20 @@
             </div>
             <button class="switch" type="button" role="switch" aria-checked="true" id="swDns" aria-label="Fast DNS"></button>
           </div>
+          <div class="toggle-row">
+            <div class="toggle-info">
+              <span class="toggle-name">LAN Isolation Firewall (ACL)</span>
+              <span class="help-wrap"><button class="help-btn" type="button" aria-label="Help">?</button><span class="help-pop">Extender clients ko main router (192.168.x, 10.x, 172.16.x) scan ya access karne se block karta hai.</span></span>
+            </div>
+            <button class="switch" type="button" role="switch" aria-checked="true" id="swIsolateLan" aria-label="LAN Isolation Firewall"></button>
+          </div>
+          <div class="toggle-row">
+            <div class="toggle-info">
+              <span class="toggle-name">Exam Lockdown (Disable Web UI &amp; SSH)</span>
+              <span class="help-wrap"><button class="help-btn" type="button" aria-label="Help">?</button><span class="help-pop">ESP32 ke port 80 HTTP admin UI aur SSH ko poori tarah band kar deta hai (zero open admin ports). Re-enable sirf USB se hoga.</span></span>
+            </div>
+            <button class="switch" type="button" role="switch" aria-checked="false" id="swLockdown" aria-label="Exam Lockdown"></button>
+          </div>
         </div>
       </section>
 
@@ -572,6 +586,7 @@
 
 <script>
 (() => {
+  const CSRF_TOKEN = "__WORKBENCH_CSRF_TOKEN__";
   const state = {
     view: "setup",
     apAuth: "wpa2wpa3",
@@ -652,9 +667,13 @@
   function updateSecSummary() {
     const apOnly = getSwitch("swApOnly");
     const wd = getSwitch("swWatchdog");
+    const iso = getSwitch("swIsolateLan");
+    const lock = getSwitch("swLockdown");
     const authLabel = state.apAuth === "wpa2wpa3" ? "WPA2/WPA3" : state.apAuth.toUpperCase();
-    $("kpiSec").innerHTML = `<span class="dot ${apOnly ? "ok" : "warn"}"></span><span>${apOnly ? "Hardened" : "STA Exposed"}</span>`;
-    $("kpiSecMeta").textContent = `${apOnly ? "AP-only" : "AP+STA"} · ${authLabel}${wd ? " · WD" : ""}`;
+    const label = lock ? "Lockdown" : (apOnly && iso ? "Hardened" : (apOnly ? "AP-Only" : "STA Exposed"));
+    const dot = (lock || (apOnly && iso)) ? "ok" : "warn";
+    $("kpiSec").innerHTML = `<span class="dot ${dot}"></span><span>${label}</span>`;
+    $("kpiSecMeta").textContent = `${lock ? "No Web UI" : (apOnly ? "AP-only" : "AP+STA")} · ${authLabel}${iso ? " · ACL" : ""}${wd ? " · WD" : ""}`;
   }
   document.querySelectorAll(".switch").forEach((sw) => {
     sw.addEventListener("click", () => {
@@ -749,7 +768,11 @@
 
   async function api(url, opts = {}) {
     const res = await fetch(url, {
-      headers: { "Content-Type": "application/json", ...(opts.headers || {}) },
+      headers: {
+        "Content-Type": "application/json",
+        "X-Workbench-Token": CSRF_TOKEN,
+        ...(opts.headers || {}),
+      },
       ...opts,
     });
     const data = await res.json().catch(() => ({ ok: false, error: "Invalid server response." }));
@@ -831,6 +854,8 @@
         led_gpio: getSwitch("swLed") ? "2" : "none",
         ap_dns: getSwitch("swDns") ? "1.1.1.1" : "",
         web_bind: getSwitch("swApOnly") ? "ap" : "ap,sta",
+        isolate_lan: getSwitch("swIsolateLan"),
+        lockdown_web_ui: getSwitch("swLockdown"),
         apply_optimizations: true,
         restart_after: true,
       };

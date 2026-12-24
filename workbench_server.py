@@ -1,11 +1,13 @@
 import contextlib
+import hmac
 import io
 import ipaddress
 import os
+import secrets
 from typing import Literal, Optional
 
 from fastapi import FastAPI, HTTPException, Query, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel, Field, field_validator
 
 from configure_wifi import (
@@ -50,7 +52,57 @@ PRESETS = [
     },
 ]
 
+WORKBENCH_CSRF_TOKEN = secrets.token_hex(32)
+ALLOWED_HOSTS = frozenset({"127.0.0.1:8787", "localhost:8787", "127.0.0.1", "localhost", "testserver"})
+ALLOWED_ORIGINS = frozenset({"http://127.0.0.1:8787", "http://localhost:8787", "http://testserver"})
+MUTATING_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
+
+SECURITY_HEADERS = {
+    "Content-Security-Policy": (
+        "default-src 'self'; script-src 'self' 'unsafe-inline'; "
+        "style-src 'self' 'unsafe-inline'; connect-src 'self'; "
+        "frame-ancestors 'none'; base-uri 'self'"
+    ),
+    "X-Frame-Options": "DENY",
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+}
+
 app = FastAPI(title="ESP32 Wi-Fi Extender Workbench", docs_url=None, redoc_url=None)
+
+
+@app.middleware("http")
+async def security_middleware(request: Request, call_next):
+    host = (request.headers.get("host") or "").strip().lower()
+    if host not in ALLOWED_HOSTS:
+        return JSONResponse(
+            status_code=403,
+            content={"ok": False, "error": "Forbidden Host header (DNS rebinding protection)."},
+            headers=SECURITY_HEADERS,
+        )
+
+    if request.method in MUTATING_METHODS:
+        origin = request.headers.get("origin")
+        if origin is not None and origin.strip().lower() not in ALLOWED_ORIGINS:
+            return JSONResponse(
+                status_code=403,
+                content={"ok": False, "error": "Cross-origin request blocked."},
+                headers=SECURITY_HEADERS,
+            )
+        token = request.headers.get("x-workbench-token") or ""
+        if not hmac.compare_digest(token, WORKBENCH_CSRF_TOKEN):
+            return JSONResponse(
+                status_code=403,
+                content={"ok": False, "error": "CSRF token missing or invalid."},
+                headers=SECURITY_HEADERS,
+            )
+
+    response = await call_next(request)
+    for k, v in SECURITY_HEADERS.items():
+        response.headers[k] = v
+    if request.url.path.startswith("/api/"):
+        response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 @app.exception_handler(ValueError)
@@ -98,6 +150,8 @@ class ConfigureRequest(BaseModel):
     led_gpio: str = Field(default=DEFAULT_LED_GPIO, max_length=8)
     ap_dns: str = Field(default=DEFAULT_AP_DNS)
     web_bind: Literal["ap", "sta", "vpn", "all", "ap,sta"] = DEFAULT_WEB_BIND
+    isolate_lan: bool = True
+    lockdown_web_ui: bool = False
     apply_optimizations: bool = True
     restart_after: bool = True
 
@@ -136,7 +190,9 @@ class OtaPushRequest(BaseModel):
 def serve_ui():
     if not os.path.isfile(UI_INDEX):
         raise HTTPException(status_code=404, detail="UI file missing.")
-    return FileResponse(UI_INDEX, media_type="text/html")
+    with open(UI_INDEX, "r", encoding="utf-8") as f:
+        html = f.read().replace("__WORKBENCH_CSRF_TOKEN__", WORKBENCH_CSRF_TOKEN)
+    return HTMLResponse(content=html, headers={"Cache-Control": "no-store"})
 
 
 @app.get("/api/health")
@@ -194,6 +250,8 @@ def api_serial_configure(req: ConfigureRequest):
         hostname=req.hostname.strip(),
         ap_ip=req.ap_ip,
         apply_optimizations=req.apply_optimizations,
+        isolate_lan=req.isolate_lan,
+        lockdown_web_ui=req.lockdown_web_ui,
         restart_after=req.restart_after,
     )
     return {"ok": True, "port": port, "log": logs}

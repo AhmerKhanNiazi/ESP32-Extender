@@ -41,7 +41,14 @@ def find_esp32_port():
     return candidates[0] if candidates else None
 
 
+def sanitize_cli_value(value: str, field_name: str = "input") -> str:
+    if any(ord(ch) < 32 or ord(ch) == 127 for ch in value):
+        raise ValueError(f"Control characters (newline/null) are not allowed in {field_name}.")
+    return value
+
+
 def quote_arg(value: str) -> str:
+    sanitize_cli_value(value, "CLI argument")
     escaped = value.replace("\\", "\\\\").replace('"', '\\"')
     return f'"{escaped}"'
 
@@ -131,6 +138,9 @@ def configure_device(
     hostname: str = "",
     ap_ip: str = "",
     apply_optimizations: bool = True,
+    isolate_lan: bool = True,
+    lockdown_web_ui: bool = False,
+    disable_remote_console: bool = True,
     restart_after: bool = True,
 ) -> str:
     if ap_auth not in VALID_AP_AUTH:
@@ -140,6 +150,17 @@ def configure_device(
     if watchdog_s < 0 or watchdog_s > 65535:
         raise ValueError("Watchdog timeout 0 se 65535 seconds ke darmiyan hona chahiye.")
 
+    sanitize_cli_value(sta_ssid, "sta_ssid")
+    sanitize_cli_value(sta_pass, "sta_pass")
+    sanitize_cli_value(ap_ssid, "ap_ssid")
+    sanitize_cli_value(ap_pass, "ap_pass")
+    sanitize_cli_value(web_pass, "web_pass")
+    sanitize_cli_value(hostname, "hostname")
+    sanitize_cli_value(ap_ip, "ap_ip")
+    sanitize_cli_value(led_gpio, "led_gpio")
+    sanitize_cli_value(ap_dns, "ap_dns")
+
+    target_ap_ip = ap_ip or "192.168.4.1"
     secrets = [sta_pass, ap_pass, web_pass]
     commands = [
         (f"set_sta {quote_arg(sta_ssid)} {quote_arg(sta_pass)}", f'set_sta "{sta_ssid}" "<REDACTED>"'),
@@ -159,7 +180,22 @@ def configure_device(
         commands.append((f"set_led_gpio {led_gpio}", f"set_led_gpio {led_gpio}"))
         if ap_dns:
             commands.append((f"set_ap_dns {ap_dns}", f"set_ap_dns {ap_dns}"))
-        commands.append((f"web_ui bind {web_bind}", f"web_ui bind {web_bind}"))
+        if disable_remote_console:
+            commands.append(("remote_console disable", "remote_console disable"))
+        if lockdown_web_ui:
+            commands.append(("web_ui disable", "web_ui disable"))
+        else:
+            commands.append(("web_ui enable", "web_ui enable"))
+            commands.append((f"web_ui bind {web_bind}", f"web_ui bind {web_bind}"))
+        if isolate_lan:
+            commands.append(("acl from_ap clear", "acl from_ap clear"))
+            if not lockdown_web_ui:
+                acl_allow_ap = f"acl from_ap IP any {target_ap_ip}/32 allow"
+                commands.append((acl_allow_ap, acl_allow_ap))
+            for cidr in ("192.168.0.0/16", "10.0.0.0/8", "172.16.0.0/12"):
+                rule = f"acl from_ap IP any {cidr} deny"
+                commands.append((rule, rule))
+            commands.append(("acl from_ap IP any any allow", "acl from_ap IP any any allow"))
 
     logs = []
 
@@ -239,9 +275,27 @@ def parse_args(argv=None):
         help=f"Interfaces allowed to access Web UI (default: {DEFAULT_WEB_BIND}; ap,sta also accepted).",
     )
     parser.add_argument(
+        "--isolate-lan",
+        dest="isolate_lan",
+        action="store_true",
+        default=True,
+        help="Block AP clients from reaching private RFC1918 LAN subnets via ACL (default: enabled).",
+    )
+    parser.add_argument(
+        "--no-isolate-lan",
+        dest="isolate_lan",
+        action="store_false",
+        help="Disable LAN isolation ACL firewall rules.",
+    )
+    parser.add_argument(
+        "--lockdown-web-ui",
+        action="store_true",
+        help="Exam Lockdown: disable ESP32 HTTP Web UI & SSH remote console completely.",
+    )
+    parser.add_argument(
         "--no-optimize",
         action="store_true",
-        help="Skip watchdog, LED, DNS, WPA2/WPA3, and Web UI bind hardening commands.",
+        help="Skip watchdog, LED, DNS, WPA2/WPA3, ACL, and Web UI bind hardening commands.",
     )
     parser.add_argument(
         "--no-restart",
@@ -287,6 +341,8 @@ def main():
             hostname=args.hostname,
             ap_ip=args.ap_ip,
             apply_optimizations=not args.no_optimize,
+            isolate_lan=args.isolate_lan,
+            lockdown_web_ui=args.lockdown_web_ui,
             restart_after=not args.no_restart,
         )
         ap_host = args.ap_ip or "192.168.4.1"

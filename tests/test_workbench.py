@@ -16,7 +16,7 @@ from ota_manager import (
     validate_host,
     validate_repo_ref,
 )
-from workbench_server import app
+from workbench_server import WORKBENCH_CSRF_TOKEN, app
 
 
 class TestHelpersAndSecurity(unittest.TestCase):
@@ -79,6 +79,7 @@ class TestHelpersAndSecurity(unittest.TestCase):
 class TestWorkbenchApi(unittest.TestCase):
     def setUp(self):
         self.client = TestClient(app)
+        self.csrf_headers = {"X-Workbench-Token": WORKBENCH_CSRF_TOKEN}
 
     def test_ui_serves_offline_html(self):
         resp = self.client.get("/")
@@ -101,7 +102,7 @@ class TestWorkbenchApi(unittest.TestCase):
         self.assertTrue(resp.json()["ok"])
 
     def test_configure_rejects_short_ap_password(self):
-        resp = self.client.post("/api/serial/configure", json={
+        resp = self.client.post("/api/serial/configure", headers=self.csrf_headers, json={
             "sta_ssid": "TestNet",
             "sta_pass": "secret123",
             "ap_ssid": "ESP32 Test",
@@ -110,7 +111,7 @@ class TestWorkbenchApi(unittest.TestCase):
         self.assertEqual(resp.status_code, 422)
 
     def test_configure_rejects_bad_ip_and_watchdog(self):
-        resp = self.client.post("/api/serial/configure", json={
+        resp = self.client.post("/api/serial/configure", headers=self.csrf_headers, json={
             "sta_ssid": "TestNet",
             "ap_ssid": "ESP32 Test",
             "ap_pass": "12345678",
@@ -118,7 +119,7 @@ class TestWorkbenchApi(unittest.TestCase):
         })
         self.assertEqual(resp.status_code, 422)
 
-        resp2 = self.client.post("/api/serial/configure", json={
+        resp2 = self.client.post("/api/serial/configure", headers=self.csrf_headers, json={
             "sta_ssid": "TestNet",
             "ap_ssid": "ESP32 Test",
             "ap_pass": "12345678",
@@ -127,7 +128,7 @@ class TestWorkbenchApi(unittest.TestCase):
         self.assertEqual(resp2.status_code, 422)
 
     def test_configure_rejects_bad_led_gpio(self):
-        resp = self.client.post("/api/serial/configure", json={
+        resp = self.client.post("/api/serial/configure", headers=self.csrf_headers, json={
             "sta_ssid": "TestNet",
             "ap_ssid": "ESP32 Test",
             "ap_pass": "12345678",

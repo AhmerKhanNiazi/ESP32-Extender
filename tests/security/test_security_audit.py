@@ -1,0 +1,123 @@
+import os
+import sys
+import unittest
+
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+if BASE_DIR not in sys.path:
+    sys.path.insert(0, BASE_DIR)
+
+from fastapi.testclient import TestClient
+
+from configure_wifi import quote_arg, redact_output, sanitize_cli_value
+from ota_manager import validate_host, validate_repo_ref
+from workbench_server import WORKBENCH_CSRF_TOKEN, app
+
+
+class TestSecurityAudit(unittest.TestCase):
+    def setUp(self):
+        self.client = TestClient(app)
+        self.valid_headers = {
+            "X-Workbench-Token": WORKBENCH_CSRF_TOKEN,
+            "Origin": "http://testserver",
+        }
+
+    def test_01_csrf_blocks_missing_and_invalid_token(self):
+        endpoints = [
+            ("/api/serial/configure", {"sta_ssid": "A", "ap_ssid": "B", "ap_pass": "12345678"}),
+            ("/api/serial/flash", {"erase": True}),
+            ("/api/ota/push", {"host": "192.168.4.1"}),
+            ("/api/ota/download", {"repo": "martin-ger/esp32_nat_router", "branch": "master"}),
+        ]
+        for path, payload in endpoints:
+            r_missing = self.client.post(path, json=payload)
+            self.assertEqual(r_missing.status_code, 403, f"Missing token should fail on {path}")
+            self.assertFalse(r_missing.json()["ok"])
+
+            r_wrong = self.client.post(path, json=payload, headers={"X-Workbench-Token": "deadbeef"})
+            self.assertEqual(r_wrong.status_code, 403, f"Wrong token should fail on {path}")
+            self.assertFalse(r_wrong.json()["ok"])
+
+    def test_02_cross_origin_attack_blocked(self):
+        resp = self.client.post(
+            "/api/serial/flash",
+            json={"erase": False},
+            headers={
+                "X-Workbench-Token": WORKBENCH_CSRF_TOKEN,
+                "Origin": "https://evil.example",
+            },
+        )
+        self.assertEqual(resp.status_code, 403)
+        self.assertFalse(resp.json()["ok"])
+
+    def test_03_dns_rebinding_host_blocked(self):
+        resp = self.client.get("/api/health", headers={"Host": "attacker.com:8787"})
+        self.assertEqual(resp.status_code, 403)
+        self.assertFalse(resp.json()["ok"])
+
+    def test_04_ssrf_blocks_non_lan_hosts(self):
+        blocked = ("127.0.0.1", "169.254.169.254", "8.8.8.8", "0.0.0.0", "localhost", "evil.com", "http://192.168.4.1")
+        for host in blocked:
+            with self.assertRaises(ValueError, msg=f"Should block {host}"):
+                validate_host(host)
+            r = self.client.get("/api/esp/probe", params={"host": host})
+            self.assertEqual(r.status_code, 400, f"Probe API should block {host}")
+            self.assertFalse(r.json()["ok"])
+
+        for allowed in ("192.168.4.1", "192.168.5.1", "10.0.0.1", "172.16.1.1", "esp32-extender-1.local"):
+            self.assertEqual(validate_host(allowed), allowed)
+
+    def test_05_serial_cli_command_injection_blocked(self):
+        payloads = (
+            "MyWiFi\nweb_ui bind all",
+            "pass\r\nrestart",
+            "null\x00byte",
+            "esc\x1b[31m",
+            "del\x7fchar",
+        )
+        for p in payloads:
+            with self.assertRaises(ValueError, msg=f"Should block injection payload {p!r}"):
+                quote_arg(p)
+            with self.assertRaises(ValueError):
+                sanitize_cli_value(p, "test")
+
+    def test_06_ota_supply_chain_repo_allowlist(self):
+        with self.assertRaises(ValueError):
+            validate_repo_ref("attacker/evil_esp32", "master")
+        with self.assertRaises(ValueError):
+            validate_repo_ref("martin-ger/esp32_nat_router", "evil-branch")
+
+        r_check = self.client.get("/api/ota/check", params={"repo": "attacker/evil_esp32"})
+        self.assertEqual(r_check.status_code, 400)
+        self.assertFalse(r_check.json()["ok"])
+
+        r_dl = self.client.post(
+            "/api/ota/download",
+            headers=self.valid_headers,
+            json={"repo": "attacker/evil_esp32", "branch": "master"},
+        )
+        self.assertEqual(r_dl.status_code, 400)
+        self.assertFalse(r_dl.json()["ok"])
+
+    def test_07_security_headers_and_csrf_injection(self):
+        resp_ui = self.client.get("/")
+        self.assertEqual(resp_ui.status_code, 200)
+        self.assertIn("Content-Security-Policy", resp_ui.headers)
+        self.assertEqual(resp_ui.headers.get("X-Frame-Options"), "DENY")
+        self.assertEqual(resp_ui.headers.get("X-Content-Type-Options"), "nosniff")
+        self.assertEqual(resp_ui.headers.get("Referrer-Policy"), "no-referrer")
+        self.assertEqual(resp_ui.headers.get("Cache-Control"), "no-store")
+        self.assertNotIn("__WORKBENCH_CSRF_TOKEN__", resp_ui.text)
+        self.assertIn(WORKBENCH_CSRF_TOKEN, resp_ui.text)
+
+        resp_api = self.client.get("/api/health")
+        self.assertEqual(resp_api.headers.get("Cache-Control"), "no-store")
+
+    def test_08_secret_redaction_prevents_leak(self):
+        leaked = redact_output("Password: SuperSecret!99\npasswd OtherSecret\nkey=SuperSecret!99", ["SuperSecret!99"])
+        self.assertNotIn("SuperSecret!99", leaked)
+        self.assertNotIn("OtherSecret", leaked)
+        self.assertIn("<REDACTED>", leaked)
+
+
+if __name__ == "__main__":
+    unittest.main()
