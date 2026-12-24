@@ -261,14 +261,18 @@ def configure_device(
             commands.append(("web_ui enable", "web_ui enable"))
             commands.append((f"web_ui bind {web_bind}", f"web_ui bind {web_bind}"))
         if isolate_lan:
+            # IMPORTANT (per netif_hooks.c):
+            #   from_ap = ESP32 -> Clients (MUST stay clear so DHCP/replies to 192.168.4.x work!)
+            #   to_ap   = Clients -> ESP32/LAN (filter client-initiated access to RFC1918 LAN)
             commands.append(("acl from_ap clear", "acl from_ap clear"))
+            commands.append(("acl to_ap clear", "acl to_ap clear"))
             if not lockdown_web_ui:
-                acl_allow_ap = f"acl from_ap IP any {target_ap_ip}/32 allow"
+                acl_allow_ap = f"acl to_ap IP any {target_ap_ip}/32 allow"
                 commands.append((acl_allow_ap, acl_allow_ap))
             for cidr in ("192.168.0.0/16", "10.0.0.0/8", "172.16.0.0/12"):
-                rule = f"acl from_ap IP any {cidr} deny"
+                rule = f"acl to_ap IP any {cidr} deny"
                 commands.append((rule, rule))
-            commands.append(("acl from_ap IP any any allow", "acl from_ap IP any any allow"))
+            commands.append(("acl to_ap IP any any allow", "acl to_ap IP any any allow"))
 
     logs = []
 
@@ -588,6 +592,7 @@ import ipaddress
 import os
 import re
 import shutil
+import subprocess
 import tempfile
 import httpx
 
@@ -596,9 +601,12 @@ FW_DIR = os.path.join(BASE_DIR, "firmware")
 BIN_PATH = os.path.join(FW_DIR, "esp32_nat_router.bin")
 INFO_PATH = os.path.join(FW_DIR, "build_info.txt")
 
-DEFAULT_REPO = "martin-ger/esp32_nat_router"
-DEFAULT_BRANCH = "master"
-ALLOWED_OTA_REPOS = frozenset({DEFAULT_REPO})
+CUSTOM_REPO = "AhmerKhanNiazi/ESP32-Extender"
+UPSTREAM_REPO = "martin-ger/esp32_nat_router"
+DEFAULT_REPO = CUSTOM_REPO
+DEFAULT_BRANCH = "main"
+DEFAULT_RELEASE_TAG = "latest-ota"
+ALLOWED_OTA_REPOS = frozenset({CUSTOM_REPO, UPSTREAM_REPO})
 ALLOWED_OTA_BRANCHES = frozenset({"master", "main"})
 
 _RFC1918_NETS = (
@@ -648,7 +656,14 @@ def validate_repo_ref(repo: str, branch: str):
 
 
 def parse_build_info(text: str) -> dict:
-    info = {"target": "", "build_time": "", "git_hash": "", "raw": text.strip()}
+    info = {
+        "target": "",
+        "version": "",
+        "build_time": "",
+        "git_hash": "",
+        "sha256": "",
+        "raw": (text or "").strip(),
+    }
     for line in (text or "").splitlines():
         if ":" not in line:
             continue
@@ -657,14 +672,18 @@ def parse_build_info(text: str) -> dict:
         v = val.strip()
         if k == "target":
             info["target"] = v
+        elif k == "version":
+            info["version"] = v
         elif k == "build time":
             info["build_time"] = v
         elif k == "git hash":
             info["git_hash"] = v
+        elif k == "sha256":
+            info["sha256"] = v.lower()
     return info
 
 
-def validate_firmware_binary(data: bytes) -> dict:
+def validate_firmware_binary(data: bytes, expected_sha256: str = "") -> dict:
     if not data:
         raise ValueError("Firmware binary khaali hai.")
     size = len(data)
@@ -678,16 +697,21 @@ def validate_firmware_binary(data: bytes) -> dict:
         raise ValueError(
             f"Invalid ESP32 image magic byte (0x{data[0]:02X}, expected 0xE9). Flash aborted."
         )
+    digest = hashlib.sha256(data).hexdigest().lower()
+    if expected_sha256 and digest != expected_sha256.strip().lower():
+        raise ValueError("SHA-256 mismatch! Downloaded firmware tamper ya corrupt ho gaya hai.")
     return {
         "size_bytes": size,
-        "sha256": hashlib.sha256(data).hexdigest(),
+        "sha256": digest,
         "magic_ok": True,
+        "sha256_matched": bool(expected_sha256),
     }
 
 
 def get_local_firmware_info() -> dict:
     info = {
         "target": "Unknown",
+        "version": "2.5.0",
         "build_time": "Unknown",
         "git_hash": "Unknown",
         "size_bytes": 0,
@@ -699,6 +723,7 @@ def get_local_firmware_info() -> dict:
         with open(INFO_PATH, "r", encoding="utf-8", errors="replace") as f:
             parsed = parse_build_info(f.read())
             info["target"] = parsed["target"] or info["target"]
+            info["version"] = parsed["version"] or info["version"]
             info["build_time"] = parsed["build_time"] or info["build_time"]
             info["git_hash"] = parsed["git_hash"] or info["git_hash"]
     if os.path.isfile(BIN_PATH):
@@ -711,28 +736,72 @@ def get_local_firmware_info() -> dict:
     return info
 
 
+def _gh_release_download(repo: str, tag: str, pattern: str) -> bytes:
+    gh = shutil.which("gh")
+    if not gh:
+        raise RuntimeError("Private GitHub release fetch karne ke liye authenticated 'gh' CLI zaroori hai.")
+    with tempfile.TemporaryDirectory(prefix="esp32_ota_") as tmp:
+        res = subprocess.run(
+            [gh, "release", "download", tag, "--repo", repo, "--pattern", pattern, "--dir", tmp],
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        if res.returncode != 0:
+            raise RuntimeError(
+                f"Release '{tag}' ({pattern}) download fail hua. Check karein ke GitHub Actions build complete ho chuka hai."
+            )
+        target = os.path.join(tmp, pattern)
+        if not os.path.isfile(target):
+            raise RuntimeError(f"Release asset '{pattern}' nahi mila.")
+        with open(target, "rb") as f:
+            return f.read()
+
+
+def _fetch_asset(repo: str, branch: str, filename: str, timeout: float = 15.0) -> bytes:
+    if repo == CUSTOM_REPO:
+        url = f"https://github.com/{repo}/releases/download/{DEFAULT_RELEASE_TAG}/{filename}"
+        try:
+            with httpx.Client(timeout=timeout, follow_redirects=True) as client:
+                resp = client.get(url)
+            if resp.status_code == 200:
+                return resp.content
+        except httpx.HTTPError:
+            pass
+        return _gh_release_download(repo, DEFAULT_RELEASE_TAG, filename)
+
+    eff_branch = "master" if repo == UPSTREAM_REPO else branch
+    url = f"https://raw.githubusercontent.com/{repo}/{eff_branch}/firmware_esp32/{filename}"
+    try:
+        with httpx.Client(timeout=timeout, follow_redirects=True) as client:
+            resp = client.get(url)
+    except httpx.HTTPError:
+        raise RuntimeError("GitHub se fetch fail hua. Internet connection check karein.")
+    if resp.status_code != 200:
+        raise RuntimeError(f"GitHub {filename} fetch fail hua (HTTP {resp.status_code}).")
+    return resp.content
+
+
 def check_online_update(repo: str = DEFAULT_REPO, branch: str = DEFAULT_BRANCH) -> dict:
     validate_repo_ref(repo, branch)
     local = get_local_firmware_info()
-    url = f"https://raw.githubusercontent.com/{repo}/{branch}/firmware_esp32/build_info.txt"
-    try:
-        with httpx.Client(timeout=10.0, follow_redirects=True) as client:
-            resp = client.get(url)
-    except httpx.HTTPError:
-        raise RuntimeError("GitHub se update check fail hua. Internet connection check karein.")
-    if resp.status_code != 200:
-        raise RuntimeError(f"GitHub build_info.txt fetch fail hua (HTTP {resp.status_code}).")
-
-    online = parse_build_info(resp.text)
+    raw_info = _fetch_asset(repo, branch, "build_info.txt", timeout=12.0).decode("utf-8", errors="replace")
+    online = parse_build_info(raw_info)
     local_hash = (local.get("git_hash") or "").strip().lower()
     online_hash = (online.get("git_hash") or "").strip().lower()
+    local_sha = (local.get("sha256") or "").strip().lower()
+    online_sha = (online.get("sha256") or "").strip().lower()
     update_available = bool(
-        (online_hash and online_hash != local_hash)
+        (online_sha and online_sha != local_sha)
+        or (online_hash and online_hash != local_hash)
         or (online.get("build_time") and online.get("build_time") != local.get("build_time"))
     )
+    channel = "custom" if repo == CUSTOM_REPO else "upstream"
     return {
         "repo": repo,
         "branch": branch,
+        "channel": channel,
+        "release_tag": DEFAULT_RELEASE_TAG if repo == CUSTOM_REPO else branch,
         "local": local,
         "online": online,
         "update_available": update_available,
@@ -741,23 +810,13 @@ def check_online_update(repo: str = DEFAULT_REPO, branch: str = DEFAULT_BRANCH) 
 
 def download_online_firmware(repo: str = DEFAULT_REPO, branch: str = DEFAULT_BRANCH) -> dict:
     validate_repo_ref(repo, branch)
-    base = f"https://raw.githubusercontent.com/{repo}/{branch}/firmware_esp32"
-    try:
-        with httpx.Client(timeout=45.0, follow_redirects=True) as client:
-            info_resp = client.get(f"{base}/build_info.txt")
-            if info_resp.status_code != 200:
-                raise RuntimeError(f"build_info.txt download fail (HTTP {info_resp.status_code}).")
-            bin_resp = client.get(f"{base}/esp32_nat_router.bin")
-            if bin_resp.status_code != 200:
-                raise RuntimeError(f"esp32_nat_router.bin download fail (HTTP {bin_resp.status_code}).")
-    except httpx.HTTPError:
-        raise RuntimeError("GitHub se firmware download fail hua. Internet connection check karein.")
-
-    meta = validate_firmware_binary(bin_resp.content)
+    raw_info = _fetch_asset(repo, branch, "build_info.txt", timeout=15.0)
+    parsed = parse_build_info(raw_info.decode("utf-8", errors="replace"))
+    bin_data = _fetch_asset(repo, branch, "esp32_nat_router.bin", timeout=60.0)
+    meta = validate_firmware_binary(bin_data, expected_sha256=parsed.get("sha256", ""))
     os.makedirs(FW_DIR, exist_ok=True)
 
-    # Atomic replace with .bak backup
-    for target_path, payload in ((BIN_PATH, bin_resp.content), (INFO_PATH, info_resp.text.encode("utf-8"))):
+    for target_path, payload in ((BIN_PATH, bin_data), (INFO_PATH, raw_info)):
         if os.path.isfile(target_path):
             shutil.copy2(target_path, target_path + ".bak")
         fd, tmp_path = tempfile.mkstemp(dir=FW_DIR, prefix=".ota_tmp_")
@@ -772,7 +831,8 @@ def download_online_firmware(repo: str = DEFAULT_REPO, branch: str = DEFAULT_BRA
     updated = get_local_firmware_info()
     return {
         "ok": True,
-        "msg": "Latest firmware download aur SHA-256 verify ho gaya.",
+        "msg": "Latest firmware download, magic 0xE9 aur SHA-256 verify ho gaya.",
+        "repo": repo,
         "verified": meta,
         "local": updated,
     }
@@ -1171,16 +1231,16 @@ set_led_gpio 2
 set_ap_dns 1.1.1.1
 remote_console disable
 web_ui bind ap
-# Exam Lockdown (optional — zero open admin ports):
-# web_ui disable
-# LAN Isolation ACL:
+# LAN Isolation ACL (to_ap = Clients -> ESP32/LAN; keep from_ap clear!)
 acl from_ap clear
-acl from_ap IP any 192.168.4.1/32 allow
-acl from_ap IP any 192.168.0.0/16 deny
-acl from_ap IP any 10.0.0.0/8 deny
-acl from_ap IP any 172.16.0.0/12 deny
-acl from_ap IP any any allow
+acl to_ap clear
+acl to_ap IP any 192.168.4.1/32 allow
+acl to_ap IP any 192.168.0.0/16 deny
+acl to_ap IP any 10.0.0.0/8 deny
+acl to_ap IP any 172.16.0.0/12 deny
+acl to_ap IP any any allow
 show status
 show config
+show acl
 show ota
 restart

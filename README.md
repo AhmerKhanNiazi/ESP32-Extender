@@ -26,7 +26,7 @@ Standalone ESP32 Wi-Fi Repeater / NAT Router toolkit using prebuilt `esp32_nat_r
 | Wi-Fi Auth | `set_ap_auth wpa2wpa3` | WPA2/WPA3 mixed security (`wpa3` recommended for SAE + PMF) |
 | Remote Console | `remote_console disable` | Disables network SSH CLI by default |
 | Web UI Hardening | `web_ui bind ap` | Restricts admin UI strictly to AP interface (blocks STA side) |
-| LAN Isolation ACL | `acl from_ap ... deny` | Blocks AP clients from scanning/reaching RFC1918 LAN (`192.168.x`, `10.x`, `172.16.x`) |
+| LAN Isolation ACL | `acl to_ap ... deny` | Blocks AP clients from scanning/reaching RFC1918 LAN (`192.168.x`, `10.x`, `172.16.x`); keeps `from_ap` clear so DHCP/replies work |
 | Exam Lockdown | `web_ui disable` | Optional mode: closes HTTP port 80 & SSH completely (zero open admin ports) |
 
 ### Workbench AppSec Hardening

@@ -188,14 +188,18 @@ def configure_device(
             commands.append(("web_ui enable", "web_ui enable"))
             commands.append((f"web_ui bind {web_bind}", f"web_ui bind {web_bind}"))
         if isolate_lan:
+            # IMPORTANT (per netif_hooks.c):
+            #   from_ap = ESP32 -> Clients (MUST stay clear so DHCP/replies to 192.168.4.x work!)
+            #   to_ap   = Clients -> ESP32/LAN (filter client-initiated access to RFC1918 LAN)
             commands.append(("acl from_ap clear", "acl from_ap clear"))
+            commands.append(("acl to_ap clear", "acl to_ap clear"))
             if not lockdown_web_ui:
-                acl_allow_ap = f"acl from_ap IP any {target_ap_ip}/32 allow"
+                acl_allow_ap = f"acl to_ap IP any {target_ap_ip}/32 allow"
                 commands.append((acl_allow_ap, acl_allow_ap))
             for cidr in ("192.168.0.0/16", "10.0.0.0/8", "172.16.0.0/12"):
-                rule = f"acl from_ap IP any {cidr} deny"
+                rule = f"acl to_ap IP any {cidr} deny"
                 commands.append((rule, rule))
-            commands.append(("acl from_ap IP any any allow", "acl from_ap IP any any allow"))
+            commands.append(("acl to_ap IP any any allow", "acl to_ap IP any any allow"))
 
     logs = []
 

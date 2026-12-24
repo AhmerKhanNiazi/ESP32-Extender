@@ -120,6 +120,13 @@ class TestSecurityAudit(unittest.TestCase):
         self.assertNotIn("OtherSecret", leaked)
         self.assertIn("<REDACTED>", leaked)
 
+    def test_09_acl_uses_to_ap_not_from_ap(self):
+        src = open(os.path.join(BASE_DIR, "configure_wifi.py"), "r", encoding="utf-8").read()
+        self.assertIn("acl from_ap clear", src)
+        self.assertIn("acl to_ap clear", src)
+        self.assertIn("acl to_ap IP any {cidr} deny", src)
+        self.assertNotIn("acl from_ap IP any {cidr} deny", src)
+
 
 if __name__ == "__main__":
     unittest.main()
