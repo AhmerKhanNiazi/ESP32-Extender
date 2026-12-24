@@ -249,6 +249,9 @@ setTimeout(\"location.href = '/'\", 10000);\
 <button type='button' onclick='checkOnlineOTA()' class='btn-secondary' style='padding:0.55rem 1rem;cursor:pointer;'>Check Online</button>\
 <button type='button' id='btnOnlineUpd' onclick='startOnlineOTA()' class='ok-button' style='width:auto;margin-top:0;'>Auto-Update Online</button>\
 </div>\
+<div id='onlineOtaBar' style='display:none;height:6px;background:rgba(255,255,255,0.10);border-radius:9999px;overflow:hidden;margin-top:10px;'>\
+<div id='onlineOtaFill' style='height:100%;width:0;background:#3B82F6;transition:width 200ms ease;'></div>\
+</div>\
 <div id='onlineOtaStatus' style='margin-top:0.5rem;font-size:0.88rem;'></div>\
 </td></tr>\
 <tr><td>Upload</td><td>\
@@ -338,11 +341,24 @@ st.textContent=d.update_available?('Update available: '+d.online_version):('Up t
 function startOnlineOTA(){\
 var btn=document.getElementById('btnOnlineUpd');\
 var st=document.getElementById('onlineOtaStatus');\
+var bar=document.getElementById('onlineOtaBar');\
+var fill=document.getElementById('onlineOtaFill');\
 btn.disabled=true;\
+bar.style.display='block';fill.style.width='6px';\
 st.style.color='#94A3B8';\
-st.textContent='Downloading & verifying SHA-256 over HTTPS...';\
+st.textContent='Starting Online OTA...';\
 fetch('/api/ota-online-update',{method:'POST'}).then(function(r){return r.json();}).then(function(d){\
-if(d.ok){\
+if(!d.ok){btn.disabled=false;bar.style.display='none';st.style.color='#EF4444';st.textContent=d.msg||'Failed to start';return;}\
+var poller=setInterval(function(){\
+fetch('/api/ota-online-status',{cache:'no-store'}).then(function(r){return r.json();}).then(function(p){\
+if(!p.ok)return;\
+var pct=p.pct||0;\
+fill.style.width=Math.max(4,pct)+'px';\
+if(p.total>0){fill.style.width=pct+'\\x25';st.textContent=p.msg+' ('+pct+'\\x25 · '+Math.round(p.written/1024)+'/'+Math.round(p.total/1024)+' KB)';}else{st.textContent=p.msg;}\
+if(p.done){\
+clearInterval(poller);\
+if(p.success){\
+fill.style.width='100\\x25';\
 document.getElementById('mainContent').style.display='none';\
 document.getElementById('rebootScreen').style.display='block';\
 document.getElementById('rebootTitle').textContent='Online OTA Complete';\
@@ -350,10 +366,12 @@ document.getElementById('rebootMsg').textContent='Verified & installed. Rebootin
 var c=18;var el=document.getElementById('countdown');\
 var t=setInterval(function(){c--;if(c>0){el.textContent=c;}else{el.textContent='...';fetch('/api/status',{cache:'no-store'}).then(function(r){if(r.ok){clearInterval(t);window.location.href='/';}}).catch(function(){});}},1000);\
 }else{\
-btn.disabled=false;\
-st.style.color='#EF4444';\
-st.textContent=d.msg||'Online OTA failed';\
-}}).catch(function(){btn.disabled=false;st.style.color='#EF4444';st.textContent='Online OTA error';});\
+btn.disabled=false;bar.style.display='none';st.style.color='#EF4444';st.textContent=p.msg||'Online OTA failed';\
+}\
+}\
+}).catch(function(){});\
+},600);\
+}).catch(function(){btn.disabled=false;bar.style.display='none';st.style.color='#EF4444';st.textContent='Online OTA error';});\
 }\
 document.getElementById('cfgFile').addEventListener('change',function(){document.getElementById('cfgFileName').textContent=this.files[0]?this.files[0].name:'Choose file...';});\
 function downloadConfig(){\

@@ -1167,6 +1167,12 @@ static httpd_uri_t ota_uploadp = {
 #define ONLINE_OTA_BIN_URL  "https://github.com/AhmerKhanNiazi/ESP32-Extender/releases/download/latest-ota/esp32_nat_router.bin"
 
 static volatile bool s_online_ota_busy = false;
+static char s_ota_stage[32] = "idle";
+static char s_ota_msg[128] = "";
+static size_t s_ota_written = 0;
+static size_t s_ota_total = 0;
+static bool s_ota_done = false;
+static bool s_ota_ok = false;
 
 typedef struct {
     char *buf;
@@ -1302,6 +1308,11 @@ static esp_err_t ota_bin_http_cb(esp_http_client_event_t *evt)
     }
     mbedtls_sha256_update(&ctx->sha_ctx, (const unsigned char *)evt->data, (size_t)evt->data_len);
     ctx->written += (size_t)evt->data_len;
+    s_ota_written = ctx->written;
+    int64_t clen = esp_http_client_get_content_length(evt->client);
+    if (clen > 0) {
+        s_ota_total = (size_t)clen;
+    }
     return ESP_OK;
 }
 
@@ -1339,56 +1350,55 @@ static esp_err_t ota_online_check_handler(httpd_req_t *req)
     return ESP_OK;
 }
 
-static esp_err_t ota_online_update_handler(httpd_req_t *req)
+static void online_ota_bg_task(void *arg)
 {
-    if (!check_csrf(req)) {
-        httpd_resp_send_err(req, HTTPD_403_FORBIDDEN, "CSRF check failed");
-        return ESP_FAIL;
-    }
-    if (is_web_password_set() && !is_authenticated(req)) {
-        httpd_resp_send_err(req, HTTPD_403_FORBIDDEN, "Not authenticated");
-        return ESP_FAIL;
-    }
-    if (s_online_ota_busy) {
-        httpd_resp_set_type(req, "application/json");
-        httpd_resp_send(req, "{\"ok\":false,\"msg\":\"Online OTA already in progress\"}", HTTPD_RESP_USE_STRLEN);
-        return ESP_OK;
-    }
-
     const esp_partition_t *update_partition = esp_ota_get_next_update_partition(NULL);
     if (!update_partition) {
-        httpd_resp_set_type(req, "application/json");
-        httpd_resp_send(req, "{\"ok\":false,\"msg\":\"No OTA partition found\"}", HTTPD_RESP_USE_STRLEN);
-        return ESP_OK;
+        strlcpy(s_ota_stage, "error", sizeof(s_ota_stage));
+        strlcpy(s_ota_msg, "No OTA partition found", sizeof(s_ota_msg));
+        s_ota_ok = false;
+        s_ota_done = true;
+        s_online_ota_busy = false;
+        vTaskDelete(NULL);
+        return;
     }
 
-    s_online_ota_busy = true;
+    strlcpy(s_ota_stage, "metadata", sizeof(s_ota_stage));
+    strlcpy(s_ota_msg, "Fetching release metadata...", sizeof(s_ota_msg));
     char ver[32], hash[24], btime[40], expected_sha[72];
     if (fetch_online_ota_meta(ver, sizeof(ver), hash, sizeof(hash), btime, sizeof(btime), expected_sha, sizeof(expected_sha)) != ESP_OK) {
+        strlcpy(s_ota_stage, "error", sizeof(s_ota_stage));
+        strlcpy(s_ota_msg, "Failed to fetch build_info.txt from GitHub", sizeof(s_ota_msg));
+        s_ota_ok = false;
+        s_ota_done = true;
         s_online_ota_busy = false;
-        httpd_resp_set_type(req, "application/json");
-        httpd_resp_send(req, "{\"ok\":false,\"msg\":\"Failed to fetch build_info.txt from GitHub\"}", HTTPD_RESP_USE_STRLEN);
-        return ESP_OK;
+        vTaskDelete(NULL);
+        return;
     }
 
     online_ota_ctx_t ctx = {0};
     ctx.max_size = update_partition->size;
     if (esp_ota_begin(update_partition, OTA_WITH_SEQUENTIAL_WRITES, &ctx.ota_handle) != ESP_OK) {
+        strlcpy(s_ota_stage, "error", sizeof(s_ota_stage));
+        strlcpy(s_ota_msg, "esp_ota_begin failed", sizeof(s_ota_msg));
+        s_ota_ok = false;
+        s_ota_done = true;
         s_online_ota_busy = false;
-        httpd_resp_set_type(req, "application/json");
-        httpd_resp_send(req, "{\"ok\":false,\"msg\":\"esp_ota_begin failed\"}", HTTPD_RESP_USE_STRLEN);
-        return ESP_OK;
+        vTaskDelete(NULL);
+        return;
     }
     ctx.ota_started = true;
     mbedtls_sha256_init(&ctx.sha_ctx);
     mbedtls_sha256_starts(&ctx.sha_ctx, 0);
 
+    strlcpy(s_ota_stage, "downloading", sizeof(s_ota_stage));
+    strlcpy(s_ota_msg, "Downloading & writing firmware...", sizeof(s_ota_msg));
     esp_http_client_config_t cfg = {
         .url = ONLINE_OTA_BIN_URL,
         .crt_bundle_attach = esp_crt_bundle_attach,
         .event_handler = ota_bin_http_cb,
         .user_data = &ctx,
-        .timeout_ms = 20000,
+        .timeout_ms = 25000,
         .max_redirection_count = 5,
         .buffer_size = 4096,
         .buffer_size_tx = 1024,
@@ -1397,10 +1407,13 @@ static esp_err_t ota_online_update_handler(httpd_req_t *req)
     if (!client) {
         mbedtls_sha256_free(&ctx.sha_ctx);
         esp_ota_abort(ctx.ota_handle);
+        strlcpy(s_ota_stage, "error", sizeof(s_ota_stage));
+        strlcpy(s_ota_msg, "HTTP client init failed", sizeof(s_ota_msg));
+        s_ota_ok = false;
+        s_ota_done = true;
         s_online_ota_busy = false;
-        httpd_resp_set_type(req, "application/json");
-        httpd_resp_send(req, "{\"ok\":false,\"msg\":\"HTTP client init failed\"}", HTTPD_RESP_USE_STRLEN);
-        return ESP_OK;
+        vTaskDelete(NULL);
+        return;
     }
 
     esp_err_t err = esp_http_client_perform(client);
@@ -1413,15 +1426,17 @@ static esp_err_t ota_online_update_handler(httpd_req_t *req)
 
     if (err != ESP_OK || status != 200 || ctx.failed || ctx.written < 100000) {
         esp_ota_abort(ctx.ota_handle);
+        strlcpy(s_ota_stage, "error", sizeof(s_ota_stage));
+        strlcpy(s_ota_msg, ctx.err_msg[0] ? ctx.err_msg : "HTTPS firmware download failed", sizeof(s_ota_msg));
+        s_ota_ok = false;
+        s_ota_done = true;
         s_online_ota_busy = false;
-        httpd_resp_set_type(req, "application/json");
-        char msg[160];
-        snprintf(msg, sizeof(msg), "{\"ok\":false,\"msg\":\"%s\"}",
-                 ctx.err_msg[0] ? ctx.err_msg : "HTTPS firmware download failed");
-        httpd_resp_send(req, msg, HTTPD_RESP_USE_STRLEN);
-        return ESP_OK;
+        vTaskDelete(NULL);
+        return;
     }
 
+    strlcpy(s_ota_stage, "verifying", sizeof(s_ota_stage));
+    strlcpy(s_ota_msg, "Verifying SHA-256 & image integrity...", sizeof(s_ota_msg));
     if (strlen(expected_sha) == 64) {
         char hex_sha[65];
         for (int i = 0; i < 32; i++) {
@@ -1429,27 +1444,107 @@ static esp_err_t ota_online_update_handler(httpd_req_t *req)
         }
         if (strcasecmp(hex_sha, expected_sha) != 0) {
             esp_ota_abort(ctx.ota_handle);
+            strlcpy(s_ota_stage, "error", sizeof(s_ota_stage));
+            strlcpy(s_ota_msg, "SHA-256 mismatch! Update aborted.", sizeof(s_ota_msg));
+            s_ota_ok = false;
+            s_ota_done = true;
             s_online_ota_busy = false;
-            httpd_resp_set_type(req, "application/json");
-            httpd_resp_send(req, "{\"ok\":false,\"msg\":\"SHA-256 mismatch! Update aborted.\"}", HTTPD_RESP_USE_STRLEN);
-            return ESP_OK;
+            vTaskDelete(NULL);
+            return;
         }
     }
 
     if (esp_ota_end(ctx.ota_handle) != ESP_OK || esp_ota_set_boot_partition(update_partition) != ESP_OK) {
+        strlcpy(s_ota_stage, "error", sizeof(s_ota_stage));
+        strlcpy(s_ota_msg, "OTA image validation failed", sizeof(s_ota_msg));
+        s_ota_ok = false;
+        s_ota_done = true;
         s_online_ota_busy = false;
+        vTaskDelete(NULL);
+        return;
+    }
+
+    strlcpy(s_ota_stage, "rebooting", sizeof(s_ota_stage));
+    strlcpy(s_ota_msg, "Verified (SHA-256). Rebooting...", sizeof(s_ota_msg));
+    s_ota_ok = true;
+    s_ota_done = true;
+    s_online_ota_busy = false;
+    ESP_LOGI(TAG, "Online OTA (%s, %u bytes) verified & installed. Rebooting...", ver, (unsigned)ctx.written);
+    esp_timer_start_once(restart_timer, 3000000);
+    vTaskDelete(NULL);
+}
+
+static esp_err_t ota_online_update_handler(httpd_req_t *req)
+{
+    if (!check_csrf(req)) {
+        httpd_resp_send_err(req, HTTPD_403_FORBIDDEN, "CSRF check failed");
+        return ESP_FAIL;
+    }
+    if (is_web_password_set() && !is_authenticated(req)) {
+        httpd_resp_send_err(req, HTTPD_403_FORBIDDEN, "Not authenticated");
+        return ESP_FAIL;
+    }
+    if (s_online_ota_busy) {
         httpd_resp_set_type(req, "application/json");
-        httpd_resp_send(req, "{\"ok\":false,\"msg\":\"OTA image validation failed\"}", HTTPD_RESP_USE_STRLEN);
+        httpd_resp_send(req, "{\"ok\":true,\"started\":true,\"msg\":\"Already in progress\"}", HTTPD_RESP_USE_STRLEN);
         return ESP_OK;
     }
 
-    s_online_ota_busy = false;
-    ESP_LOGI(TAG, "Online OTA (%s, %u bytes) verified & installed. Rebooting...", ver, (unsigned)ctx.written);
+    s_online_ota_busy = true;
+    s_ota_written = 0;
+    s_ota_total = 0;
+    s_ota_done = false;
+    s_ota_ok = false;
+    strlcpy(s_ota_stage, "starting", sizeof(s_ota_stage));
+    strlcpy(s_ota_msg, "Starting Online OTA...", sizeof(s_ota_msg));
+
+    if (xTaskCreate(online_ota_bg_task, "online_ota", 10240, NULL, 5, NULL) != pdPASS) {
+        s_online_ota_busy = false;
+        httpd_resp_set_type(req, "application/json");
+        httpd_resp_send(req, "{\"ok\":false,\"msg\":\"Failed to start OTA task (low memory)\"}", HTTPD_RESP_USE_STRLEN);
+        return ESP_OK;
+    }
+
     httpd_resp_set_type(req, "application/json");
-    httpd_resp_send(req, "{\"ok\":true,\"msg\":\"Online OTA verified (SHA-256) & installed! Rebooting...\"}", HTTPD_RESP_USE_STRLEN);
-    esp_timer_start_once(restart_timer, 3000000);
+    httpd_resp_send(req, "{\"ok\":true,\"started\":true,\"msg\":\"Online OTA started\"}", HTTPD_RESP_USE_STRLEN);
     return ESP_OK;
 }
+
+static esp_err_t ota_online_status_handler(httpd_req_t *req)
+{
+    if (is_web_password_set() && !is_authenticated(req)) {
+        httpd_resp_send_err(req, HTTPD_403_FORBIDDEN, "Not authenticated");
+        return ESP_FAIL;
+    }
+    int pct = 0;
+    if (s_ota_total > 0) {
+        pct = (int)((s_ota_written * 100ULL) / s_ota_total);
+        if (pct > 100) pct = 100;
+    }
+    cJSON *root = cJSON_CreateObject();
+    cJSON_AddBoolToObject(root, "ok", true);
+    cJSON_AddBoolToObject(root, "busy", s_online_ota_busy);
+    cJSON_AddBoolToObject(root, "done", s_ota_done);
+    cJSON_AddBoolToObject(root, "success", s_ota_ok);
+    cJSON_AddStringToObject(root, "stage", s_ota_stage);
+    cJSON_AddStringToObject(root, "msg", s_ota_msg);
+    cJSON_AddNumberToObject(root, "written", (double)s_ota_written);
+    cJSON_AddNumberToObject(root, "total", (double)s_ota_total);
+    cJSON_AddNumberToObject(root, "pct", pct);
+    char *json = cJSON_PrintUnformatted(root);
+    cJSON_Delete(root);
+    httpd_resp_set_type(req, "application/json");
+    httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+    httpd_resp_send(req, json ? json : "{\"ok\":false}", HTTPD_RESP_USE_STRLEN);
+    free(json);
+    return ESP_OK;
+}
+
+static httpd_uri_t ota_online_statusg = {
+    .uri       = "/api/ota-online-status",
+    .method    = HTTP_GET,
+    .handler   = ota_online_status_handler,
+};
 
 static httpd_uri_t ota_online_checkg = {
     .uri       = "/api/ota-online-check",
@@ -4206,6 +4301,7 @@ httpd_handle_t start_webserver(uint16_t port)
         httpd_register_uri_handler(server, &ota_uploadp);
         httpd_register_uri_handler(server, &ota_online_checkg);
         httpd_register_uri_handler(server, &ota_online_updatep);
+        httpd_register_uri_handler(server, &ota_online_statusg);
         httpd_register_uri_handler(server, &status_apig);
 
 #if CONFIG_ETH_UPLINK

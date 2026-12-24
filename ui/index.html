@@ -281,6 +281,15 @@
   .banner.empty { background: var(--bg-panel); border: 1px solid var(--border); color: var(--text-secondary); }
   .banner.err { background: var(--err-soft); border: 1px solid rgba(239,68,68,0.28); color: var(--err); }
 
+  .op-progress {
+    display: none; flex-direction: column; gap: 8px; padding: 16px 20px;
+    background: var(--bg-panel); border: 1px solid var(--border-hover); border-radius: var(--r-card);
+  }
+  .op-progress.show { display: flex; }
+  .op-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 13px; font-weight: 500; }
+  .op-track { height: 6px; width: 100%; border-radius: 9999px; background: var(--bg-elevated); overflow: hidden; }
+  .op-fill { height: 100%; width: 0%; background: var(--brand); border-radius: 9999px; transition: width 250ms ease; }
+
   .view { display: none; flex-direction: column; gap: 24px; }
   .view.active { display: flex; }
 
@@ -409,6 +418,14 @@
       </section>
 
       <div class="banner" id="banner"></div>
+
+      <div class="op-progress" id="opProgress" aria-live="polite">
+        <div class="op-head">
+          <span id="opLabel">Working...</span>
+          <span class="mono tnum" id="opMeta" style="color:var(--text-muted)">0s</span>
+        </div>
+        <div class="op-track"><div class="op-fill" id="opFill"></div></div>
+      </div>
 
       <!-- VIEW 1: OVERVIEW & WIFI -->
       <section class="view active" id="view-setup">
@@ -808,12 +825,39 @@
     if (e.key === "Escape" && $("confirmModal").classList.contains("open")) closeConfirm();
   });
 
-  async function withBusy(btn, busyText, fn) {
+  async function withBusy(btn, busyText, fn, opStages) {
     const orig = btn.innerHTML;
     btn.disabled = true;
     btn.innerHTML = `<span class="skeleton" style="width:16px;height:16px;border-radius:9999px"></span><span>${busyText}</span>`;
-    try { return await fn(); }
-    finally { btn.disabled = false; btn.innerHTML = orig; }
+    const prog = $("opProgress");
+    const fill = $("opFill");
+    const lbl = $("opLabel");
+    const meta = $("opMeta");
+    let t0 = Date.now(), timer = null;
+    if (opStages) {
+      prog.classList.add("show");
+      lbl.textContent = opStages[0] || busyText;
+      fill.style.width = "18%";
+      meta.textContent = "0s";
+      timer = setInterval(() => {
+        const sec = Math.floor((Date.now() - t0) / 1000);
+        meta.textContent = `${sec}s`;
+        const cur = parseInt(fill.style.width, 10) || 18;
+        if (cur < 88) fill.style.width = `${Math.min(88, cur + 7)}%`;
+        if (opStages[1] && sec >= 2) lbl.textContent = opStages[1];
+        if (opStages[2] && sec >= 6) lbl.textContent = opStages[2];
+      }, 900);
+    }
+    try {
+      const res = await fn();
+      if (opStages) { fill.style.width = "100%"; lbl.textContent = "Completed"; }
+      return res;
+    } finally {
+      if (timer) clearInterval(timer);
+      if (opStages) setTimeout(() => { prog.classList.remove("show"); fill.style.width = "0%"; }, 1400);
+      btn.disabled = false;
+      btn.innerHTML = orig;
+    }
   }
 
   async function api(url, opts = {}) {
@@ -997,7 +1041,7 @@
       appendLog("ERROR: " + err.message);
       toast(err.message, "err");
     }
-  }));
+  }, ["Opening USB serial...", "Writing configuration & ACLs...", "Restarting ESP32..."]));
 
   async function doReadStatus(btn) {
     await withBusy(btn, "Reading...", async () => {
@@ -1039,7 +1083,7 @@
       appendLog("OTA ERROR: " + err.message);
       toast(err.message, "err");
     }
-  }));
+  }, ["Downloading release binary...", "Verifying magic 0xE9 & SHA-256...", "Staging firmware..."]));
 
   $("probeBtn").addEventListener("click", () => withBusy($("probeBtn"), "Testing...", async () => {
     const host = $("otaHost").value.trim() || "192.168.4.1";
@@ -1070,7 +1114,7 @@
           appendLog("OTA PUSH ERROR: " + err.message);
           toast(err.message, "err");
         }
-      })
+      }, ["Authenticating with ESP32...", "Uploading OTA image over Wi-Fi...", "Verifying & rebooting ESP32..."])
     );
   });
 
@@ -1088,7 +1132,7 @@
         appendLog("FLASH ERROR: " + err.message);
         toast(err.message, "err");
       }
-    });
+    }, [erase ? "Erasing flash..." : "Connecting to ESP32 bootloader...", "Writing firmware partitions...", "Verifying hash & resetting..."]);
   }
   $("flashBtn").addEventListener("click", () => {
     const erase = sw("swErase");
