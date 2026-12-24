@@ -1,9 +1,16 @@
 ﻿====================================================================
-ESP32 Wi-Fi Extender (NAT Router) - Complete Scripts & Commands
+ESP32 Wi-Fi Extender (NAT Router + Online OTA Workbench)
 Upstream Firmware: https://github.com/martin-ger/esp32_nat_router
 ====================================================================
 
---- 1. setup.bat ---
+--- 1. requirements.txt ---
+esptool
+pyserial
+fastapi
+uvicorn
+httpx
+
+--- 2. setup.bat ---
 @echo off
 cd /d "%~dp0"
 if not exist ".venv\Scripts\python.exe" (
@@ -16,8 +23,8 @@ if not exist ".venv\Scripts\python.exe" (
         exit /b 1
     )
 )
-echo [INFO] Installing esptool and pyserial...
-".venv\Scripts\python.exe" -m pip install --upgrade pip esptool pyserial
+echo [INFO] Installing dependencies from requirements.txt...
+".venv\Scripts\python.exe" -m pip install --upgrade pip -r "%~dp0requirements.txt"
 if errorlevel 1 (
     echo [ERROR] Package install fail hua. Internet connection check karein.
     pause
@@ -25,10 +32,23 @@ if errorlevel 1 (
 )
 echo [INFO] Verifying esptool...
 ".venv\Scripts\python.exe" -m esptool version
-echo [OK] Setup complete! Ab flash_extender.bat ya configure_wifi.bat run karein.
+echo [OK] Setup complete! Ab start_ui.bat, flash_extender.bat, ya configure_wifi.bat run karein.
 pause
 
---- 2. flash_extender.bat ---
+--- 3. start_ui.bat ---
+@echo off
+cd /d "%~dp0"
+if not exist ".venv\Scripts\python.exe" (
+    echo [INFO] Virtual environment nahi mili. Pehle setup.bat run kar rahe hain...
+    call "%~dp0setup.bat"
+    if errorlevel 1 exit /b 1
+)
+echo [INFO] Starting ESP32 Wi-Fi Extender Workbench at http://127.0.0.1:8787 ...
+start "" "http://127.0.0.1:8787"
+".venv\Scripts\python.exe" -m uvicorn workbench_server:app --host 127.0.0.1 --port 8787
+pause
+
+--- 4. flash_extender.bat ---
 @echo off
 cd /d "%~dp0"
 if not exist ".venv\Scripts\python.exe" (
@@ -39,7 +59,7 @@ if not exist ".venv\Scripts\python.exe" (
 ".venv\Scripts\python.exe" "%~dp0flash_extender.py" %*
 pause
 
---- 3. configure_wifi.bat ---
+--- 5. configure_wifi.bat ---
 @echo off
 cd /d "%~dp0"
 if not exist ".venv\Scripts\python.exe" (
@@ -50,7 +70,319 @@ if not exist ".venv\Scripts\python.exe" (
 ".venv\Scripts\python.exe" "%~dp0configure_wifi.py" %*
 pause
 
---- 4. flash_extender.py ---
+--- 6. configure_wifi.py ---
+import argparse
+import getpass
+import re
+import sys
+import time
+import serial
+import serial.tools.list_ports
+
+PROMPT = b"esp32>"
+DEFAULT_WATCHDOG_S = 120
+DEFAULT_LED_GPIO = "2"
+DEFAULT_AP_DNS = "1.1.1.1"
+DEFAULT_WEB_BIND = "ap"
+DEFAULT_AP_AUTH = "wpa2wpa3"
+VALID_AP_AUTH = ("wpa2", "wpa3", "wpa2wpa3")
+VALID_WEB_BIND = ("ap", "sta", "vpn", "all", "ap,sta")
+
+
+def list_serial_ports():
+    ports = list(serial.tools.list_ports.comports())
+    result = []
+    for p in ports:
+        desc = p.description or ""
+        low = desc.lower()
+        likely = any(k in low for k in ("cp210", "ch340", "ch341", "uart", "usb", "ftdi"))
+        if not likely and p.device not in ("COM1", "COM3"):
+            likely = False
+        result.append({
+            "device": p.device,
+            "description": desc,
+            "likely_esp32": likely,
+        })
+    return result
+
+
+def find_esp32_port():
+    ports = list_serial_ports()
+    candidates = [p["device"] for p in ports if p["likely_esp32"]]
+    if not candidates:
+        candidates = [p["device"] for p in ports if p["device"] not in ("COM1", "COM3")]
+    return candidates[0] if candidates else None
+
+
+def quote_arg(value: str) -> str:
+    escaped = value.replace("\\", "\\\\").replace('"', '\\"')
+    return f'"{escaped}"'
+
+
+def redact_output(text: str, secrets=()) -> str:
+    out = text
+    for secret in secrets:
+        if secret:
+            out = out.replace(secret, "<REDACTED>")
+    out = re.sub(r"(?i)(Password:\s*).+", r"\1<REDACTED>", out)
+    out = re.sub(r"(?i)(passwd\s+).+", r"\1<REDACTED>", out)
+    return out
+
+
+def wait_for_prompt(ser: serial.Serial, timeout: float = 10.0) -> bool:
+    deadline = time.time() + timeout
+    buf = b""
+    ser.reset_input_buffer()
+    ser.write(b"\r\n")
+    last_ping = time.time()
+    while time.time() < deadline:
+        chunk = ser.read(ser.in_waiting or 1)
+        if chunk:
+            buf += chunk
+            if PROMPT in buf:
+                return True
+        if time.time() - last_ping >= 1.5:
+            ser.write(b"\r\n")
+            last_ping = time.time()
+    return False
+
+
+def send_cli(ser: serial.Serial, cmd: str, wait_s: float = 1.5) -> str:
+    ser.reset_input_buffer()
+    ser.write((cmd + "\r\n").encode("utf-8"))
+    deadline = time.time() + wait_s
+    buf = b""
+    while time.time() < deadline:
+        chunk = ser.read(ser.in_waiting or 1)
+        if chunk:
+            buf += chunk
+            if PROMPT in buf:
+                break
+    return buf.decode("utf-8", errors="replace").strip()
+
+
+def validate_ap_password(ap_pass: str) -> str:
+    if len(ap_pass) < 8:
+        raise ValueError("Extender AP password kam az kam 8 characters ka hona chahiye (WPA2 requirement).")
+    return ap_pass
+
+
+def read_device_status(port: str) -> dict:
+    try:
+        with serial.Serial(port, 115200, timeout=0.5) as ser:
+            if not wait_for_prompt(ser, timeout=10.0):
+                raise RuntimeError(
+                    "ESP32 prompt (esp32>) nahi mila. Check karein ke esp32_nat_router firmware flash hai aur koi aur app COM port use nahi kar rahi."
+                )
+            raw_status = redact_output(send_cli(ser, "show status", wait_s=2.0))
+            raw_config = redact_output(send_cli(ser, "show config", wait_s=2.0))
+            raw_ota = redact_output(send_cli(ser, "show ota", wait_s=2.0))
+            return {
+                "port": port,
+                "raw_status": raw_status,
+                "raw_config": raw_config,
+                "raw_ota": raw_ota,
+            }
+    except serial.SerialException:
+        raise RuntimeError(
+            f"COM port {port} open nahi ho saka. USB cable, CP210x/CH340 driver check karein aur serial monitor band karein."
+        )
+
+
+def configure_device(
+    port: str,
+    sta_ssid: str,
+    sta_pass: str,
+    ap_ssid: str,
+    ap_pass: str,
+    web_pass: str = "",
+    watchdog_s: int = DEFAULT_WATCHDOG_S,
+    led_gpio: str = DEFAULT_LED_GPIO,
+    ap_dns: str = DEFAULT_AP_DNS,
+    web_bind: str = DEFAULT_WEB_BIND,
+    ap_auth: str = DEFAULT_AP_AUTH,
+    hostname: str = "",
+    ap_ip: str = "",
+    apply_optimizations: bool = True,
+    restart_after: bool = True,
+) -> str:
+    if ap_auth not in VALID_AP_AUTH:
+        raise ValueError(f"Invalid AP auth mode '{ap_auth}'. Use one of: {', '.join(VALID_AP_AUTH)}.")
+    if web_bind not in VALID_WEB_BIND:
+        raise ValueError(f"Invalid web_bind '{web_bind}'. Use one of: {', '.join(VALID_WEB_BIND)}.")
+    if watchdog_s < 0 or watchdog_s > 65535:
+        raise ValueError("Watchdog timeout 0 se 65535 seconds ke darmiyan hona chahiye.")
+
+    secrets = [sta_pass, ap_pass, web_pass]
+    commands = [
+        (f"set_sta {quote_arg(sta_ssid)} {quote_arg(sta_pass)}", f'set_sta "{sta_ssid}" "<REDACTED>"'),
+        (f"set_ap {quote_arg(ap_ssid)} {quote_arg(ap_pass)}", f'set_ap "{ap_ssid}" "<REDACTED>"'),
+    ]
+    if web_pass:
+        commands.append(
+            (f"set_router_password {quote_arg(web_pass)}", 'set_router_password "<REDACTED>"')
+        )
+    if hostname:
+        commands.append((f"set_hostname {quote_arg(hostname)}", f'set_hostname "{hostname}"'))
+    if ap_ip:
+        commands.append((f"set_ap_ip {ap_ip}", f"set_ap_ip {ap_ip}"))
+    if apply_optimizations:
+        commands.append((f"set_ap_auth {ap_auth}", f"set_ap_auth {ap_auth}"))
+        commands.append((f"set_watchdog {watchdog_s}", f"set_watchdog {watchdog_s}"))
+        commands.append((f"set_led_gpio {led_gpio}", f"set_led_gpio {led_gpio}"))
+        if ap_dns:
+            commands.append((f"set_ap_dns {ap_dns}", f"set_ap_dns {ap_dns}"))
+        commands.append((f"web_ui bind {web_bind}", f"web_ui bind {web_bind}"))
+
+    logs = []
+
+    def emit(line: str):
+        print(line)
+        logs.append(line)
+
+    emit(f"Connecting to ESP32 CLI on {port} (115200 baud)...")
+    try:
+        with serial.Serial(port, 115200, timeout=0.5) as ser:
+            if not wait_for_prompt(ser, timeout=12.0):
+                raise RuntimeError(
+                    "ESP32 prompt (esp32>) nahi mila. Check karein ke esp32_nat_router firmware flash hai aur koi aur app COM port use nahi kar rahi."
+                )
+
+            for raw_cmd, safe_label in commands:
+                emit(f">>> {safe_label}")
+                out = send_cli(ser, raw_cmd, wait_s=2.0)
+                if out:
+                    emit(redact_output(out, secrets))
+
+            emit(">>> show config")
+            cfg_out = send_cli(ser, "show config", wait_s=2.0)
+            if cfg_out:
+                emit(redact_output(cfg_out, secrets))
+
+            if restart_after:
+                emit(">>> restart (waiting for boot & Wi-Fi link...)")
+                ser.reset_input_buffer()
+                ser.write(b"restart\r\n")
+                time.sleep(5.5)
+                boot_out = ser.read_all().decode("utf-8", errors="replace").strip()
+                if boot_out:
+                    emit(redact_output(boot_out, secrets))
+    except serial.SerialException:
+        raise RuntimeError(
+            f"COM port {port} open nahi ho saka. USB cable, CP210x/CH340 driver check karein aur serial monitor band karein."
+        )
+    return "\n".join(logs)
+
+
+def parse_args(argv=None):
+    parser = argparse.ArgumentParser(
+        description="Configure ESP32 NAT Router (Wi-Fi Extender) securely over USB serial."
+    )
+    parser.add_argument("-p", "--port", help="Serial port (auto-detected if omitted).")
+    parser.add_argument("--sta-ssid", help="Main upstream Wi-Fi SSID.")
+    parser.add_argument("--ap-ssid", help="Extender SoftAP SSID (default: ESP32 Extender).")
+    parser.add_argument("--hostname", default="", help="Unique mDNS/DHCP hostname (e.g. esp32-extender-2).")
+    parser.add_argument("--ap-ip", default="", help="Custom AP IP (e.g. 192.168.5.1 for 2nd extender).")
+    parser.add_argument(
+        "--ap-auth",
+        default=DEFAULT_AP_AUTH,
+        choices=list(VALID_AP_AUTH),
+        help=f"SoftAP Wi-Fi security mode (default: {DEFAULT_AP_AUTH}).",
+    )
+    parser.add_argument(
+        "--watchdog",
+        type=int,
+        default=DEFAULT_WATCHDOG_S,
+        help=f"Reconnect watchdog timeout in seconds, 0=off (default: {DEFAULT_WATCHDOG_S}).",
+    )
+    parser.add_argument(
+        "--led-gpio",
+        default=DEFAULT_LED_GPIO,
+        help=f"Status LED GPIO or 'none' (default: {DEFAULT_LED_GPIO}).",
+    )
+    parser.add_argument(
+        "--dns",
+        default=DEFAULT_AP_DNS,
+        help=f"DNS server for AP clients, empty for upstream (default: {DEFAULT_AP_DNS}).",
+    )
+    parser.add_argument(
+        "--web-bind",
+        default=DEFAULT_WEB_BIND,
+        choices=["ap", "sta", "vpn", "all"],
+        help=f"Interfaces allowed to access Web UI (default: {DEFAULT_WEB_BIND}; ap,sta also accepted).",
+    )
+    parser.add_argument(
+        "--no-optimize",
+        action="store_true",
+        help="Skip watchdog, LED, DNS, WPA2/WPA3, and Web UI bind hardening commands.",
+    )
+    parser.add_argument(
+        "--no-restart",
+        action="store_true",
+        help="Do not reboot ESP32 after saving config.",
+    )
+    return parser.parse_args(argv)
+
+
+def prompt_credentials(sta_ssid=None, ap_ssid=None):
+    sta_ssid = (sta_ssid or input("Main Wi-Fi SSID: ")).strip()
+    if not sta_ssid:
+        raise ValueError("Main Wi-Fi SSID khaali nahi ho sakta.")
+    sta_pass = getpass.getpass("Main Wi-Fi Password (hidden): ")
+    ap_ssid = (ap_ssid or input("Extender AP SSID [ESP32 Extender]: ")).strip() or "ESP32 Extender"
+    ap_pass = validate_ap_password(getpass.getpass("Extender AP Password (hidden, min 8 chars): "))
+    web_pass = getpass.getpass("Web UI Password (hidden, Enter to skip): ")
+    return sta_ssid, sta_pass, ap_ssid, ap_pass, web_pass
+
+
+def main():
+    args = parse_args()
+    try:
+        port = args.port or find_esp32_port()
+        if not port:
+            print("ERROR: Koi ESP32 COM port nahi mila!")
+            print("Check karein ke Silicon Labs CP210x / CH340 driver install hai aur ESP32 USB se connected hai.")
+            sys.exit(1)
+
+        sta_ssid, sta_pass, ap_ssid, ap_pass, web_pass = prompt_credentials(args.sta_ssid, args.ap_ssid)
+        configure_device(
+            port=port,
+            sta_ssid=sta_ssid,
+            sta_pass=sta_pass,
+            ap_ssid=ap_ssid,
+            ap_pass=ap_pass,
+            web_pass=web_pass,
+            watchdog_s=args.watchdog,
+            led_gpio=args.led_gpio,
+            ap_dns=args.dns,
+            web_bind=args.web_bind,
+            ap_auth=args.ap_auth,
+            hostname=args.hostname,
+            ap_ip=args.ap_ip,
+            apply_optimizations=not args.no_optimize,
+            restart_after=not args.no_restart,
+        )
+        ap_host = args.ap_ip or "192.168.4.1"
+        print("\n=== DONE! ===")
+        print(f"1. Phone/Laptop se Wi-Fi '{ap_ssid}' connect karein.")
+        print(f"2. Browser mein http://{ap_host} kholein (Web UI sirf '{args.web_bind}' par allowed hai).")
+        if not args.no_optimize:
+            print(
+                f"3. Optimizations: auth={args.ap_auth}, watchdog={args.watchdog}s, "
+                f"led_gpio={args.led_gpio}, dns={args.dns or 'upstream'}."
+            )
+    except (ValueError, RuntimeError) as exc:
+        print(f"ERROR: {exc}")
+        sys.exit(1)
+    except KeyboardInterrupt:
+        print("\nCancelled.")
+        sys.exit(130)
+
+
+if __name__ == "__main__":
+    main()
+
+--- 7. flash_extender.py ---
 import argparse
 import os
 import subprocess
@@ -194,269 +526,517 @@ def main():
 if __name__ == "__main__":
     main()
 
---- 5. configure_wifi.py ---
-import argparse
-import getpass
+--- 8. ota_manager.py ---
+import hashlib
+import ipaddress
+import os
 import re
-import sys
-import time
-import serial
-import serial.tools.list_ports
+import shutil
+import tempfile
+import httpx
 
-PROMPT = b"esp32>"
-DEFAULT_WATCHDOG_S = 120
-DEFAULT_LED_GPIO = "2"
-DEFAULT_AP_DNS = "1.1.1.1"
-DEFAULT_WEB_BIND = "ap"
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+FW_DIR = os.path.join(BASE_DIR, "firmware")
+BIN_PATH = os.path.join(FW_DIR, "esp32_nat_router.bin")
+INFO_PATH = os.path.join(FW_DIR, "build_info.txt")
 
+DEFAULT_REPO = "martin-ger/esp32_nat_router"
+DEFAULT_BRANCH = "master"
 
-def find_esp32_port():
-    ports = list(serial.tools.list_ports.comports())
-    candidates = []
-    for p in ports:
-        desc = (p.description or "").lower()
-        if any(k in desc for k in ("cp210", "ch340", "ch341", "uart", "usb")):
-            candidates.append(p.device)
-    if not candidates:
-        candidates = [p.device for p in ports if p.device not in ("COM1", "COM3")]
-    return candidates[0] if candidates else None
+MIN_FW_BYTES = 100 * 1024
+MAX_FW_BYTES = 1800 * 1024
+ESP32_IMAGE_MAGIC = 0xE9
+
+_HOST_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$")
 
 
-def quote_arg(value: str) -> str:
-    escaped = value.replace("\\", "\\\\").replace('"', '\\"')
-    return f'"{escaped}"'
-
-
-def redact_output(text: str, secrets) -> str:
-    out = text
-    for secret in secrets:
-        if secret:
-            out = out.replace(secret, "<REDACTED>")
-    out = re.sub(r"(?i)(Password:\s*).+", r"\1<REDACTED>", out)
-    out = re.sub(r"(?i)(passwd\s+).+", r"\1<REDACTED>", out)
-    return out
-
-
-def wait_for_prompt(ser: serial.Serial, timeout: float = 10.0) -> bool:
-    deadline = time.time() + timeout
-    buf = b""
-    ser.reset_input_buffer()
-    ser.write(b"\r\n")
-    last_ping = time.time()
-    while time.time() < deadline:
-        chunk = ser.read(ser.in_waiting or 1)
-        if chunk:
-            buf += chunk
-            if PROMPT in buf:
-                return True
-        if time.time() - last_ping >= 1.5:
-            ser.write(b"\r\n")
-            last_ping = time.time()
-    return False
-
-
-def send_cli(ser: serial.Serial, cmd: str, wait_s: float = 1.5) -> str:
-    ser.reset_input_buffer()
-    ser.write((cmd + "\r\n").encode("utf-8"))
-    deadline = time.time() + wait_s
-    buf = b""
-    while time.time() < deadline:
-        chunk = ser.read(ser.in_waiting or 1)
-        if chunk:
-            buf += chunk
-            if PROMPT in buf:
-                break
-    return buf.decode("utf-8", errors="replace").strip()
-
-
-def validate_ap_password(ap_pass: str) -> str:
-    if len(ap_pass) < 8:
-        raise ValueError("Extender AP password kam az kam 8 characters ka hona chahiye (WPA2 requirement).")
-    return ap_pass
-
-
-def configure_device(
-    port: str,
-    sta_ssid: str,
-    sta_pass: str,
-    ap_ssid: str,
-    ap_pass: str,
-    web_pass: str = "",
-    watchdog_s: int = DEFAULT_WATCHDOG_S,
-    led_gpio: str = DEFAULT_LED_GPIO,
-    ap_dns: str = DEFAULT_AP_DNS,
-    web_bind: str = DEFAULT_WEB_BIND,
-    hostname: str = "",
-    ap_ip: str = "",
-    apply_optimizations: bool = True,
-    restart_after: bool = True,
-):
-    secrets = [sta_pass, ap_pass, web_pass]
-    commands = [
-        (f"set_sta {quote_arg(sta_ssid)} {quote_arg(sta_pass)}", f'set_sta "{sta_ssid}" "<REDACTED>"'),
-        (f"set_ap {quote_arg(ap_ssid)} {quote_arg(ap_pass)}", f'set_ap "{ap_ssid}" "<REDACTED>"'),
-    ]
-    if web_pass:
-        commands.append(
-            (f"set_router_password {quote_arg(web_pass)}", 'set_router_password "<REDACTED>"')
-        )
-    if hostname:
-        commands.append((f"set_hostname {quote_arg(hostname)}", f'set_hostname "{hostname}"'))
-    if ap_ip:
-        commands.append((f"set_ap_ip {ap_ip}", f"set_ap_ip {ap_ip}"))
-    if apply_optimizations:
-        commands.append((f"set_watchdog {watchdog_s}", f"set_watchdog {watchdog_s}"))
-        commands.append((f"set_led_gpio {led_gpio}", f"set_led_gpio {led_gpio}"))
-        if ap_dns:
-            commands.append((f"set_ap_dns {ap_dns}", f"set_ap_dns {ap_dns}"))
-        commands.append((f"web_ui bind {web_bind}", f"web_ui bind {web_bind}"))
-
-    print(f"\nConnecting to ESP32 CLI on {port} (115200 baud)...")
+def validate_host(host: str) -> str:
+    clean = (host or "").strip()
+    if not clean:
+        raise ValueError("ESP32 IP ya hostname khaali nahi ho sakta.")
     try:
-        with serial.Serial(port, 115200, timeout=0.5) as ser:
-            if not wait_for_prompt(ser, timeout=12.0):
-                raise RuntimeError(
-                    "ESP32 prompt (esp32>) nahi mila. Check karein ke esp32_nat_router firmware flash hai aur koi aur app COM port use nahi kar rahi."
+        ipaddress.IPv4Address(clean)
+        return clean
+    except ValueError:
+        pass
+    if _HOST_RE.match(clean):
+        return clean
+    raise ValueError(f"Invalid ESP32 host '{clean}'. Valid IPv4 (e.g. 192.168.4.1) ya hostname dalein.")
+
+
+def validate_repo_ref(repo: str, branch: str):
+    if not re.match(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$", repo or ""):
+        raise ValueError("Invalid GitHub repo format. Expected 'owner/repo'.")
+    if not re.match(r"^[A-Za-z0-9_./-]+$", branch or "") or ".." in branch:
+        raise ValueError("Invalid branch name.")
+
+
+def parse_build_info(text: str) -> dict:
+    info = {"target": "", "build_time": "", "git_hash": "", "raw": text.strip()}
+    for line in (text or "").splitlines():
+        if ":" not in line:
+            continue
+        key, val = line.split(":", 1)
+        k = key.strip().lower()
+        v = val.strip()
+        if k == "target":
+            info["target"] = v
+        elif k == "build time":
+            info["build_time"] = v
+        elif k == "git hash":
+            info["git_hash"] = v
+    return info
+
+
+def validate_firmware_binary(data: bytes) -> dict:
+    if not data:
+        raise ValueError("Firmware binary khaali hai.")
+    size = len(data)
+    if size < MIN_FW_BYTES:
+        raise ValueError(f"Firmware size bohat chhota hai ({size} bytes). Corrupted download ho sakta hai.")
+    if size > MAX_FW_BYTES:
+        raise ValueError(
+            f"Firmware size OTA partition se bada hai ({size} bytes > {MAX_FW_BYTES} bytes)."
+        )
+    if data[0] != ESP32_IMAGE_MAGIC:
+        raise ValueError(
+            f"Invalid ESP32 image magic byte (0x{data[0]:02X}, expected 0xE9). Flash aborted."
+        )
+    return {
+        "size_bytes": size,
+        "sha256": hashlib.sha256(data).hexdigest(),
+        "magic_ok": True,
+    }
+
+
+def get_local_firmware_info() -> dict:
+    info = {
+        "target": "Unknown",
+        "build_time": "Unknown",
+        "git_hash": "Unknown",
+        "size_bytes": 0,
+        "sha256": "",
+        "magic_ok": False,
+        "exists": False,
+    }
+    if os.path.isfile(INFO_PATH):
+        with open(INFO_PATH, "r", encoding="utf-8", errors="replace") as f:
+            parsed = parse_build_info(f.read())
+            info["target"] = parsed["target"] or info["target"]
+            info["build_time"] = parsed["build_time"] or info["build_time"]
+            info["git_hash"] = parsed["git_hash"] or info["git_hash"]
+    if os.path.isfile(BIN_PATH):
+        with open(BIN_PATH, "rb") as f:
+            data = f.read()
+        info["exists"] = True
+        info["size_bytes"] = len(data)
+        info["sha256"] = hashlib.sha256(data).hexdigest()
+        info["magic_ok"] = bool(data and data[0] == ESP32_IMAGE_MAGIC)
+    return info
+
+
+def check_online_update(repo: str = DEFAULT_REPO, branch: str = DEFAULT_BRANCH) -> dict:
+    validate_repo_ref(repo, branch)
+    local = get_local_firmware_info()
+    url = f"https://raw.githubusercontent.com/{repo}/{branch}/firmware_esp32/build_info.txt"
+    try:
+        with httpx.Client(timeout=10.0, follow_redirects=True) as client:
+            resp = client.get(url)
+    except httpx.HTTPError:
+        raise RuntimeError("GitHub se update check fail hua. Internet connection check karein.")
+    if resp.status_code != 200:
+        raise RuntimeError(f"GitHub build_info.txt fetch fail hua (HTTP {resp.status_code}).")
+
+    online = parse_build_info(resp.text)
+    local_hash = (local.get("git_hash") or "").strip().lower()
+    online_hash = (online.get("git_hash") or "").strip().lower()
+    update_available = bool(
+        (online_hash and online_hash != local_hash)
+        or (online.get("build_time") and online.get("build_time") != local.get("build_time"))
+    )
+    return {
+        "repo": repo,
+        "branch": branch,
+        "local": local,
+        "online": online,
+        "update_available": update_available,
+    }
+
+
+def download_online_firmware(repo: str = DEFAULT_REPO, branch: str = DEFAULT_BRANCH) -> dict:
+    validate_repo_ref(repo, branch)
+    base = f"https://raw.githubusercontent.com/{repo}/{branch}/firmware_esp32"
+    try:
+        with httpx.Client(timeout=45.0, follow_redirects=True) as client:
+            info_resp = client.get(f"{base}/build_info.txt")
+            if info_resp.status_code != 200:
+                raise RuntimeError(f"build_info.txt download fail (HTTP {info_resp.status_code}).")
+            bin_resp = client.get(f"{base}/esp32_nat_router.bin")
+            if bin_resp.status_code != 200:
+                raise RuntimeError(f"esp32_nat_router.bin download fail (HTTP {bin_resp.status_code}).")
+    except httpx.HTTPError:
+        raise RuntimeError("GitHub se firmware download fail hua. Internet connection check karein.")
+
+    meta = validate_firmware_binary(bin_resp.content)
+    os.makedirs(FW_DIR, exist_ok=True)
+
+    # Atomic replace with .bak backup
+    for target_path, payload in ((BIN_PATH, bin_resp.content), (INFO_PATH, info_resp.text.encode("utf-8"))):
+        if os.path.isfile(target_path):
+            shutil.copy2(target_path, target_path + ".bak")
+        fd, tmp_path = tempfile.mkstemp(dir=FW_DIR, prefix=".ota_tmp_")
+        try:
+            with os.fdopen(fd, "wb") as f:
+                f.write(payload)
+            os.replace(tmp_path, target_path)
+        finally:
+            if os.path.exists(tmp_path):
+                os.remove(tmp_path)
+
+    updated = get_local_firmware_info()
+    return {
+        "ok": True,
+        "msg": "Latest firmware download aur SHA-256 verify ho gaya.",
+        "verified": meta,
+        "local": updated,
+    }
+
+
+def probe_esp32_web(host: str) -> dict:
+    clean = validate_host(host)
+    url = f"http://{clean}/"
+    try:
+        with httpx.Client(timeout=3.0, follow_redirects=False) as client:
+            resp = client.get(url)
+        return {"reachable": True, "status_code": resp.status_code, "host": clean}
+    except httpx.HTTPError:
+        return {"reachable": False, "status_code": None, "host": clean}
+
+
+def push_ota_over_wifi(host: str, router_password: str = "", bin_path: str | None = None) -> dict:
+    clean = validate_host(host)
+    path = bin_path or BIN_PATH
+    if not os.path.isfile(path):
+        raise RuntimeError("Local firmware file firmware/esp32_nat_router.bin nahi mili.")
+    with open(path, "rb") as f:
+        data = f.read()
+    meta = validate_firmware_binary(data)
+
+    base_url = f"http://{clean}"
+    headers = {
+        "Origin": base_url,
+        "Referer": f"{base_url}/",
+    }
+    try:
+        with httpx.Client(timeout=90.0, follow_redirects=False) as client:
+            if router_password:
+                login_resp = client.post(
+                    f"{base_url}/login",
+                    data={"password": router_password},
+                    headers=headers,
                 )
+                if login_resp.status_code in (401, 403, 429):
+                    raise RuntimeError(
+                        "ESP32 Web UI login reject hua (password ghalat hai ya bohat failed attempts hue)."
+                    )
+                if "session" not in client.cookies and login_resp.status_code not in (200, 302, 303):
+                    raise RuntimeError(
+                        f"ESP32 login fail hua (HTTP {login_resp.status_code}). Password verify karein."
+                    )
 
-            for raw_cmd, safe_label in commands:
-                print(f">>> {safe_label}")
-                out = send_cli(ser, raw_cmd, wait_s=2.0)
-                if out:
-                    print(redact_output(out, secrets))
-
-            print(">>> show config")
-            cfg_out = send_cli(ser, "show config", wait_s=2.0)
-            if cfg_out:
-                print(redact_output(cfg_out, secrets))
-
-            if restart_after:
-                print(">>> restart (waiting for boot & Wi-Fi link...)")
-                ser.reset_input_buffer()
-                ser.write(b"restart\r\n")
-                time.sleep(5.5)
-                boot_out = ser.read_all().decode("utf-8", errors="replace").strip()
-                if boot_out:
-                    print(redact_output(boot_out, secrets))
-    except serial.SerialException:
+            upload_headers = dict(headers)
+            upload_headers["Content-Type"] = "application/octet-stream"
+            resp = client.post(
+                f"{base_url}/api/ota-upload",
+                content=data,
+                headers=upload_headers,
+            )
+    except httpx.HTTPError:
         raise RuntimeError(
-            f"COM port {port} open nahi ho saka. USB cable, CP210x/CH340 driver check karein aur serial monitor band karein."
+            f"ESP32 ({clean}) se Wi-Fi connection toot gaya ya unreachable hai. Ensure karein PC/phone same AP se connected hai."
         )
 
+    if resp.status_code in (401, 403):
+        raise RuntimeError(
+            "ESP32 ne OTA upload reject kiya (auth/CSRF). Sahi Web UI Admin Password dalein aur AP network se connect hon."
+        )
 
-def parse_args(argv=None):
-    parser = argparse.ArgumentParser(
-        description="Configure ESP32 NAT Router (Wi-Fi Extender) securely over USB serial."
-    )
-    parser.add_argument("-p", "--port", help="Serial port (auto-detected if omitted).")
-    parser.add_argument("--sta-ssid", help="Main upstream Wi-Fi SSID.")
-    parser.add_argument("--ap-ssid", help="Extender SoftAP SSID (default: ESP32 Extender).")
-    parser.add_argument("--hostname", default="", help="Unique mDNS/DHCP hostname (e.g. esp32-extender-2).")
-    parser.add_argument("--ap-ip", default="", help="Custom AP IP (e.g. 192.168.5.1 for 2nd extender).")
-    parser.add_argument(
-        "--watchdog",
-        type=int,
-        default=DEFAULT_WATCHDOG_S,
-        help=f"Reconnect watchdog timeout in seconds, 0=off (default: {DEFAULT_WATCHDOG_S}).",
-    )
-    parser.add_argument(
-        "--led-gpio",
-        default=DEFAULT_LED_GPIO,
-        help=f"Status LED GPIO or 'none' (default: {DEFAULT_LED_GPIO}).",
-    )
-    parser.add_argument(
-        "--dns",
-        default=DEFAULT_AP_DNS,
-        help=f"DNS server for AP clients, empty for upstream (default: {DEFAULT_AP_DNS}).",
-    )
-    parser.add_argument(
-        "--web-bind",
-        default=DEFAULT_WEB_BIND,
-        choices=["ap", "sta", "vpn", "all", "ap,sta"],
-        help=f"Interfaces allowed to access Web UI (default: {DEFAULT_WEB_BIND}).",
-    )
-    parser.add_argument(
-        "--no-optimize",
-        action="store_true",
-        help="Skip watchdog, LED, DNS, and Web UI bind hardening commands.",
-    )
-    parser.add_argument(
-        "--no-restart",
-        action="store_true",
-        help="Do not reboot ESP32 after saving config.",
-    )
-    return parser.parse_args(argv)
-
-
-def prompt_credentials(sta_ssid=None, ap_ssid=None):
-    sta_ssid = (sta_ssid or input("Main Wi-Fi SSID: ")).strip()
-    if not sta_ssid:
-        raise ValueError("Main Wi-Fi SSID khaali nahi ho sakta.")
-    sta_pass = getpass.getpass("Main Wi-Fi Password (hidden): ")
-    ap_ssid = (ap_ssid or input("Extender AP SSID [ESP32 Extender]: ")).strip() or "ESP32 Extender"
-    ap_pass = validate_ap_password(getpass.getpass("Extender AP Password (hidden, min 8 chars): "))
-    web_pass = getpass.getpass("Web UI Password (hidden, Enter to skip): ")
-    return sta_ssid, sta_pass, ap_ssid, ap_pass, web_pass
-
-
-def main():
-    args = parse_args()
+    msg = "OTA upload complete."
+    ok = 200 <= resp.status_code < 300
     try:
-        port = args.port or find_esp32_port()
-        if not port:
-            print("ERROR: Koi ESP32 COM port nahi mila!")
-            print("Check karein ke Silicon Labs CP210x / CH340 driver install hai aur ESP32 USB se connected hai.")
-            sys.exit(1)
+        body = resp.json()
+        ok = bool(body.get("ok", ok))
+        msg = str(body.get("msg", msg))
+    except ValueError:
+        if not ok:
+            msg = f"OTA upload fail (HTTP {resp.status_code})."
 
-        if args.watchdog < 0 or args.watchdog > 65535:
-            raise ValueError("Watchdog timeout 0 se 65535 seconds ke darmiyan hona chahiye.")
+    return {
+        "ok": ok,
+        "msg": msg,
+        "host": clean,
+        "sha256": meta["sha256"],
+        "size_bytes": meta["size_bytes"],
+    }
 
-        sta_ssid, sta_pass, ap_ssid, ap_pass, web_pass = prompt_credentials(args.sta_ssid, args.ap_ssid)
-        configure_device(
-            port=port,
-            sta_ssid=sta_ssid,
-            sta_pass=sta_pass,
-            ap_ssid=ap_ssid,
-            ap_pass=ap_pass,
-            web_pass=web_pass,
-            watchdog_s=args.watchdog,
-            led_gpio=args.led_gpio,
-            ap_dns=args.dns,
-            web_bind=args.web_bind,
-            hostname=args.hostname,
-            ap_ip=args.ap_ip,
-            apply_optimizations=not args.no_optimize,
-            restart_after=not args.no_restart,
+--- 9. workbench_server.py ---
+import contextlib
+import io
+import ipaddress
+import os
+from typing import Literal, Optional
+
+from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi.responses import FileResponse, JSONResponse
+from pydantic import BaseModel, Field, field_validator
+
+from configure_wifi import (
+    DEFAULT_AP_AUTH,
+    DEFAULT_AP_DNS,
+    DEFAULT_LED_GPIO,
+    DEFAULT_WATCHDOG_S,
+    DEFAULT_WEB_BIND,
+    configure_device,
+    find_esp32_port,
+    list_serial_ports,
+    read_device_status,
+)
+from flash_extender import erase_flash, flash_firmware
+from ota_manager import (
+    DEFAULT_BRANCH,
+    DEFAULT_REPO,
+    check_online_update,
+    download_online_firmware,
+    get_local_firmware_info,
+    probe_esp32_web,
+    push_ota_over_wifi,
+)
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+UI_INDEX = os.path.join(BASE_DIR, "ui", "index.html")
+
+PRESETS = [
+    {
+        "id": "extender1",
+        "label": "Extender 1",
+        "ap_ssid": "ESP32 Extender",
+        "hostname": "esp32-extender-1",
+        "ap_ip": "192.168.4.1",
+    },
+    {
+        "id": "extender2",
+        "label": "Extender 2",
+        "ap_ssid": "ESP32 Extender 2",
+        "hostname": "esp32-extender-2",
+        "ap_ip": "192.168.5.1",
+    },
+]
+
+app = FastAPI(title="ESP32 Wi-Fi Extender Workbench", docs_url=None, redoc_url=None)
+
+
+@app.exception_handler(ValueError)
+@app.exception_handler(RuntimeError)
+async def client_error_handler(request: Request, exc: Exception):
+    return JSONResponse(status_code=400, content={"ok": False, "error": str(exc)})
+
+
+@app.exception_handler(Exception)
+async def safe_exception_handler(request: Request, exc: Exception):
+    if isinstance(exc, HTTPException):
+        return JSONResponse(status_code=exc.status_code, content={"ok": False, "error": str(exc.detail)})
+    return JSONResponse(
+        status_code=500,
+        content={"ok": False, "error": "Operation fail hua. Device connection aur inputs check karein."},
+    )
+
+
+def _validate_optional_ipv4(value: str) -> str:
+    clean = (value or "").strip()
+    if not clean:
+        return ""
+    try:
+        ipaddress.IPv4Address(clean)
+    except ValueError:
+        raise ValueError(f"Invalid IPv4 address: '{clean}'.")
+    return clean
+
+
+class SerialPortRequest(BaseModel):
+    port: Optional[str] = None
+
+
+class ConfigureRequest(BaseModel):
+    port: Optional[str] = None
+    sta_ssid: str = Field(..., min_length=1, max_length=32)
+    sta_pass: str = Field(default="", max_length=64)
+    ap_ssid: str = Field(..., min_length=1, max_length=32)
+    ap_pass: str = Field(..., min_length=8, max_length=63)
+    web_pass: str = Field(default="", max_length=64)
+    hostname: str = Field(default="", max_length=63)
+    ap_ip: str = Field(default="192.168.4.1")
+    ap_auth: Literal["wpa2", "wpa3", "wpa2wpa3"] = DEFAULT_AP_AUTH
+    watchdog_s: int = Field(default=DEFAULT_WATCHDOG_S, ge=0, le=65535)
+    led_gpio: str = Field(default=DEFAULT_LED_GPIO, max_length=8)
+    ap_dns: str = Field(default=DEFAULT_AP_DNS)
+    web_bind: Literal["ap", "sta", "vpn", "all", "ap,sta"] = DEFAULT_WEB_BIND
+    apply_optimizations: bool = True
+    restart_after: bool = True
+
+    @field_validator("ap_ip", "ap_dns")
+    @classmethod
+    def check_ip(cls, v: str) -> str:
+        return _validate_optional_ipv4(v)
+
+    @field_validator("led_gpio")
+    @classmethod
+    def check_led(cls, v: str) -> str:
+        clean = (v or "").strip().lower()
+        if clean == "none":
+            return "none"
+        if clean.isdigit() and 0 <= int(clean) <= 48:
+            return clean
+        raise ValueError("LED GPIO 0-48 ya 'none' hona chahiye.")
+
+
+class FlashRequest(BaseModel):
+    port: Optional[str] = None
+    erase: bool = False
+
+
+class OtaRepoRequest(BaseModel):
+    repo: str = DEFAULT_REPO
+    branch: str = DEFAULT_BRANCH
+
+
+class OtaPushRequest(BaseModel):
+    host: str = "192.168.4.1"
+    router_password: str = Field(default="", max_length=64)
+
+
+@app.get("/")
+def serve_ui():
+    if not os.path.isfile(UI_INDEX):
+        raise HTTPException(status_code=404, detail="UI file missing.")
+    return FileResponse(UI_INDEX, media_type="text/html")
+
+
+@app.get("/api/health")
+def api_health():
+    return {
+        "ok": True,
+        "firmware": get_local_firmware_info(),
+        "ports": list_serial_ports(),
+        "selected_port": find_esp32_port(),
+        "presets": PRESETS,
+    }
+
+
+@app.get("/api/ports")
+def api_ports():
+    return {
+        "ok": True,
+        "ports": list_serial_ports(),
+        "selected_port": find_esp32_port(),
+    }
+
+
+@app.post("/api/serial/status")
+def api_serial_status(req: SerialPortRequest):
+    port = req.port or find_esp32_port()
+    if not port:
+        return JSONResponse(
+            status_code=400,
+            content={"ok": False, "error": "Koi ESP32 COM port nahi mila. USB cable aur driver check karein."},
         )
-        ap_host = args.ap_ip or "192.168.4.1"
-        print("\n=== DONE! ===")
-        print(f"1. Phone/Laptop se Wi-Fi '{ap_ssid}' connect karein.")
-        print(f"2. Browser mein http://{ap_host} kholein (Web UI sirf '{args.web_bind}' par allowed hai).")
-        if not args.no_optimize:
-            print(f"3. Optimizations: watchdog={args.watchdog}s, led_gpio={args.led_gpio}, dns={args.dns or 'upstream'}.")
-    except (ValueError, RuntimeError) as exc:
-        print(f"ERROR: {exc}")
-        sys.exit(1)
-    except KeyboardInterrupt:
-        print("\nCancelled.")
-        sys.exit(130)
+    data = read_device_status(port)
+    return {"ok": True, **data}
 
 
-if __name__ == "__main__":
-    main()
+@app.post("/api/serial/configure")
+def api_serial_configure(req: ConfigureRequest):
+    port = req.port or find_esp32_port()
+    if not port:
+        return JSONResponse(
+            status_code=400,
+            content={"ok": False, "error": "Koi ESP32 COM port nahi mila. USB cable aur driver check karein."},
+        )
+    logs = configure_device(
+        port=port,
+        sta_ssid=req.sta_ssid.strip(),
+        sta_pass=req.sta_pass,
+        ap_ssid=req.ap_ssid.strip(),
+        ap_pass=req.ap_pass,
+        web_pass=req.web_pass,
+        watchdog_s=req.watchdog_s,
+        led_gpio=req.led_gpio,
+        ap_dns=req.ap_dns,
+        web_bind=req.web_bind,
+        ap_auth=req.ap_auth,
+        hostname=req.hostname.strip(),
+        ap_ip=req.ap_ip,
+        apply_optimizations=req.apply_optimizations,
+        restart_after=req.restart_after,
+    )
+    return {"ok": True, "port": port, "log": logs}
 
---- 6. Manual esptool Flash Command ---
-.venv\Scripts\python.exe -m esptool --chip esp32 --port COM4 --baud 460800 --before default-reset --after hard-reset write-flash -z --flash-mode dio --flash-freq 40m --flash-size detect 0x1000 firmware\bootloader.bin 0x8000 firmware\partition-table.bin 0xf000 firmware\ota_data_initial.bin 0x20000 firmware\esp32_nat_router.bin
 
---- 7. Serial CLI Commands (115200 baud) ---
+@app.post("/api/serial/flash")
+def api_serial_flash(req: FlashRequest):
+    port = req.port or find_esp32_port()
+    if not port:
+        return JSONResponse(
+            status_code=400,
+            content={"ok": False, "error": "Koi ESP32 COM port nahi mila. USB cable aur driver check karein."},
+        )
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        if req.erase:
+            erase_flash(port)
+        flash_firmware(port)
+    return {
+        "ok": True,
+        "port": port,
+        "erased": req.erase,
+        "log": buf.getvalue().strip() or f"Firmware flashed successfully on {port}.",
+    }
+
+
+@app.get("/api/ota/check")
+def api_ota_check(
+    repo: str = Query(default=DEFAULT_REPO),
+    branch: str = Query(default=DEFAULT_BRANCH),
+):
+    result = check_online_update(repo=repo, branch=branch)
+    return {"ok": True, **result}
+
+
+@app.post("/api/ota/download")
+def api_ota_download(req: OtaRepoRequest):
+    return download_online_firmware(repo=req.repo, branch=req.branch)
+
+
+@app.get("/api/esp/probe")
+def api_esp_probe(host: str = Query(default="192.168.4.1")):
+    return {"ok": True, **probe_esp32_web(host)}
+
+
+@app.post("/api/ota/push")
+def api_ota_push(req: OtaPushRequest):
+    return push_ota_over_wifi(host=req.host, router_password=req.router_password)
+
+--- 10. Serial CLI Commands (115200 baud) ---
 set_sta "<MAIN_WIFI_SSID>" "<MAIN_WIFI_PASSWORD>"
 set_ap "<EXTENDER_SSID>" "<EXTENDER_PASSWORD>"
 set_router_password "<WEB_UI_PASSWORD>"
 set_hostname "<UNIQUE_HOSTNAME>"
 set_ap_ip <CUSTOM_AP_IP>
+set_ap_auth <wpa2|wpa3|wpa2wpa3>
 set_watchdog 120
 set_led_gpio 2
 set_ap_dns 1.1.1.1
 web_ui bind ap
+show status
 show config
+show ota
 restart

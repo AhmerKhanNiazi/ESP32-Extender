@@ -1,0 +1,5 @@
+esptool
+pyserial
+fastapi
+uvicorn
+httpx

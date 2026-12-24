@@ -10,8 +10,8 @@ if not exist ".venv\Scripts\python.exe" (
         exit /b 1
     )
 )
-echo [INFO] Installing esptool and pyserial...
-".venv\Scripts\python.exe" -m pip install --upgrade pip esptool pyserial
+echo [INFO] Installing dependencies from requirements.txt...
+".venv\Scripts\python.exe" -m pip install --upgrade pip -r "%~dp0requirements.txt"
 if errorlevel 1 (
     echo [ERROR] Package install fail hua. Internet connection check karein.
     pause
@@ -19,5 +19,5 @@ if errorlevel 1 (
 )
 echo [INFO] Verifying esptool...
 ".venv\Scripts\python.exe" -m esptool version
-echo [OK] Setup complete! Ab flash_extender.bat ya configure_wifi.bat run karein.
+echo [OK] Setup complete! Ab start_ui.bat, flash_extender.bat, ya configure_wifi.bat run karein.
 pause

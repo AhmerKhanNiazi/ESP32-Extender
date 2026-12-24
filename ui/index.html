@@ -1,0 +1,994 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ESP32 Wi-Fi Extender Workbench</title>
+<style>
+  :root {
+    --bg-canvas: #08090A;
+    --bg-panel: #101215;
+    --bg-elevated: #171A1F;
+    --bg-input: #0C0E11;
+    --border-subtle: rgba(255,255,255,0.07);
+    --border-hover: rgba(255,255,255,0.14);
+    --text-primary: #E6EAF0;
+    --text-secondary: #9CA3AF;
+    --text-muted: #7C8492;
+    --accent: #3B82F6;
+    --accent-hover: #2563EB;
+    --accent-soft: rgba(59,130,246,0.14);
+    --ok: #22C55E;
+    --ok-soft: rgba(34,197,94,0.12);
+    --warn: #F59E0B;
+    --warn-soft: rgba(245,158,11,0.12);
+    --err: #EF4444;
+    --err-soft: rgba(239,68,68,0.12);
+    --font-ui: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --font-mono: "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Consolas, monospace;
+    --r-sm: 6px;
+    --r-md: 8px;
+    --r-lg: 12px;
+    --shadow-pop: 0 12px 32px rgba(0,0,0,0.45);
+  }
+  [data-theme="light"] {
+    --bg-canvas: #F6F7F9;
+    --bg-panel: #FFFFFF;
+    --bg-elevated: #F0F2F5;
+    --bg-input: #FFFFFF;
+    --border-subtle: rgba(0,0,0,0.08);
+    --border-hover: rgba(0,0,0,0.16);
+    --text-primary: #111827;
+    --text-secondary: #4B5563;
+    --text-muted: #6B7280;
+    --accent: #2563EB;
+    --accent-hover: #1D4ED8;
+    --accent-soft: rgba(37,99,235,0.10);
+    --ok: #15803D;
+    --ok-soft: rgba(22,163,74,0.10);
+    --warn: #B45309;
+    --warn-soft: rgba(217,119,6,0.10);
+    --err: #B91C1C;
+    --err-soft: rgba(220,38,38,0.10);
+    --shadow-pop: 0 12px 28px rgba(15,23,42,0.12);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; height: 100%; background: var(--bg-canvas); color: var(--text-primary); font-family: var(--font-ui); font-size: 14px; line-height: 1.5; -webkit-font-smoothing: antialiased; }
+  .mono { font-family: var(--font-mono); }
+  .tnum { font-variant-numeric: tabular-nums; }
+  button, input, select { font-family: inherit; font-size: 13px; color: inherit; }
+  button:focus-visible, input:focus-visible, select:focus-visible, .nav-btn:focus-visible, .help-btn:focus-visible {
+    outline: 2px solid var(--accent); outline-offset: 2px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition: none !important; animation: none !important; }
+  }
+
+  .app { display: grid; grid-template-columns: 236px 1fr; min-height: 100vh; }
+  .sidebar {
+    background: var(--bg-panel); border-right: 1px solid var(--border-subtle);
+    padding: 16px 12px; display: flex; flex-direction: column; gap: 16px;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; padding: 4px 8px; }
+  .brand-icon {
+    width: 30px; height: 30px; border-radius: var(--r-md);
+    background: var(--accent-soft); color: var(--accent);
+    display: grid; place-items: center; flex-shrink: 0;
+  }
+  .brand-title { font-weight: 600; font-size: 14px; letter-spacing: -0.01em; line-height: 1.2; }
+  .brand-sub { font-size: 11px; color: var(--text-secondary); }
+  .nav { display: flex; flex-direction: column; gap: 4px; }
+  .nav-btn {
+    width: 100%; border: 1px solid transparent; background: transparent; color: var(--text-secondary);
+    padding: 10px 10px; min-height: 40px; border-radius: var(--r-sm); cursor: pointer;
+    display: flex; align-items: center; gap: 10px; text-align: left; font-weight: 500; font-size: 13px;
+    transition: background 120ms ease, color 120ms ease;
+  }
+  .nav-btn:hover { background: var(--bg-elevated); color: var(--text-primary); }
+  .nav-btn.active { background: var(--accent-soft); color: var(--accent); border-color: rgba(59,130,246,0.22); }
+  .nav-btn svg { width: 16px; height: 16px; flex-shrink: 0; }
+  .sidebar-footer { margin-top: auto; padding-top: 12px; border-top: 1px solid var(--border-subtle); display: flex; flex-direction: column; gap: 8px; }
+
+  .main { display: flex; flex-direction: column; min-width: 0; }
+  .topbar {
+    position: sticky; top: 0; z-index: 20;
+    background: var(--bg-panel); border-bottom: 1px solid var(--border-subtle);
+    padding: 12px 24px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  }
+  .page-title { font-size: 18px; font-weight: 600; letter-spacing: -0.02em; margin: 0; }
+  .top-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .content { padding: 20px 24px 36px; max-width: 1040px; width: 100%; display: flex; flex-direction: column; gap: 18px; }
+
+  .status-strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+  .kpi {
+    background: var(--bg-panel); border: 1px solid var(--border-subtle);
+    border-radius: var(--r-md); padding: 12px 14px; min-width: 0;
+  }
+  .kpi-label { font-size: 11px; font-weight: 500; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-secondary); margin-bottom: 4px; }
+  .kpi-val { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 7px; }
+  .kpi-meta { font-size: 11px; color: var(--text-muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .dot { width: 8px; height: 8px; border-radius: 9999px; flex-shrink: 0; }
+  .dot.ok { background: var(--ok); }
+  .dot.warn { background: var(--warn); }
+  .dot.err { background: var(--err); }
+  .badge {
+    display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px;
+    border-radius: 9999px; font-size: 11px; font-weight: 600;
+  }
+  .badge.ok { background: var(--ok-soft); color: var(--ok); }
+  .badge.warn { background: var(--warn-soft); color: var(--warn); }
+  .badge.err { background: var(--err-soft); color: var(--err); }
+
+  .card {
+    background: var(--bg-panel); border: 1px solid var(--border-subtle);
+    border-radius: var(--r-lg); padding: 18px 20px; display: flex; flex-direction: column; gap: 14px;
+  }
+  .card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .card-title { font-size: 15px; font-weight: 600; letter-spacing: -0.01em; margin: 0; display: flex; align-items: center; gap: 8px; }
+  .divider { height: 1px; background: var(--border-subtle); margin: 2px 0; }
+
+  .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+  .field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .field-label { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 500; color: var(--text-secondary); }
+  .input-wrap { position: relative; display: flex; align-items: center; }
+  .input, .select {
+    width: 100%; min-height: 40px; padding: 8px 12px; border-radius: var(--r-sm);
+    background: var(--bg-input); border: 1px solid var(--border-subtle);
+    color: var(--text-primary); font-size: 13px; transition: border-color 120ms ease;
+  }
+  .input:hover, .select:hover { border-color: var(--border-hover); }
+  .input.has-eye { padding-right: 40px; }
+  .eye-btn {
+    position: absolute; right: 4px; width: 32px; height: 32px; border: 0; background: transparent;
+    color: var(--text-secondary); border-radius: var(--r-sm); cursor: pointer; display: grid; place-items: center;
+  }
+  .eye-btn:hover { background: var(--bg-elevated); color: var(--text-primary); }
+
+  .seg {
+    display: inline-flex; background: var(--bg-elevated); padding: 3px;
+    border-radius: var(--r-sm); border: 1px solid var(--border-subtle); gap: 2px;
+  }
+  .seg-btn {
+    border: 0; background: transparent; color: var(--text-secondary); padding: 7px 14px;
+    min-height: 34px; border-radius: 5px; font-weight: 500; font-size: 12px; cursor: pointer;
+    transition: background 120ms ease, color 120ms ease;
+  }
+  .seg-btn.active { background: var(--bg-panel); color: var(--text-primary); box-shadow: 0 1px 2px rgba(0,0,0,0.22); }
+
+  .toggle-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 10px 0; border-bottom: 1px solid var(--border-subtle);
+  }
+  .toggle-row:last-child { border-bottom: 0; padding-bottom: 0; }
+  .toggle-info { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .toggle-name { font-weight: 500; font-size: 13px; }
+  .switch {
+    position: relative; width: 42px; height: 24px; border-radius: 9999px;
+    background: var(--bg-elevated); border: 1px solid var(--border-hover);
+    cursor: pointer; flex-shrink: 0; padding: 0; transition: background 150ms ease, border-color 150ms ease;
+  }
+  .switch::after {
+    content: ""; position: absolute; top: 2px; left: 2px; width: 18px; height: 18px;
+    border-radius: 9999px; background: var(--text-secondary); transition: transform 150ms ease, background 150ms ease;
+  }
+  .switch[aria-checked="true"] { background: var(--accent); border-color: var(--accent); }
+  .switch[aria-checked="true"]::after { transform: translateX(18px); background: #FFFFFF; }
+
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    min-height: 40px; padding: 8px 16px; border-radius: var(--r-sm);
+    font-weight: 500; font-size: 13px; cursor: pointer; border: 1px solid var(--border-subtle);
+    background: var(--bg-elevated); color: var(--text-primary);
+    transition: background 120ms ease, border-color 120ms ease, transform 80ms ease;
+  }
+  .btn:hover:not(:disabled) { border-color: var(--border-hover); }
+  .btn:active:not(:disabled) { transform: scale(0.99); }
+  .btn:disabled { cursor: not-allowed; color: var(--text-muted); background: var(--bg-elevated); opacity: 0.72; }
+  .btn-primary { background: var(--accent); border-color: var(--accent); color: #FFFFFF; }
+  .btn-primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
+  .btn-danger { background: var(--err-soft); border-color: rgba(239,68,68,0.3); color: var(--err); }
+  .btn-danger:hover:not(:disabled) { background: rgba(239,68,68,0.2); }
+  .btn-sm { min-height: 34px; padding: 6px 12px; font-size: 12px; }
+  .actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+  .spinner {
+    width: 14px; height: 14px; border: 2px solid currentColor; border-right-color: transparent;
+    border-radius: 9999px; animation: spin 0.7s linear infinite; display: inline-block;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .help-wrap { position: relative; display: inline-flex; }
+  .help-btn {
+    width: 18px; height: 18px; border-radius: 9999px; border: 1px solid var(--border-hover);
+    background: transparent; color: var(--text-secondary); font-size: 11px; font-weight: 600;
+    cursor: pointer; display: grid; place-items: center; padding: 0; line-height: 1;
+  }
+  .help-pop {
+    position: absolute; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%);
+    width: 240px; padding: 10px 12px; border-radius: var(--r-md);
+    background: var(--bg-elevated); border: 1px solid var(--border-hover);
+    box-shadow: var(--shadow-pop); font-size: 12px; color: var(--text-primary);
+    z-index: 50; display: none; font-weight: 400; line-height: 1.45;
+  }
+  .help-wrap:hover .help-pop, .help-wrap.pinned .help-pop { display: block; }
+
+  .console-box {
+    background: #060708; color: #D1D5DB; border: 1px solid var(--border-subtle);
+    border-radius: var(--r-md); padding: 12px 14px; min-height: 220px; max-height: 360px;
+    overflow: auto; font-family: var(--font-mono); font-size: 12px; line-height: 1.5; white-space: pre-wrap; word-break: break-word;
+  }
+  [data-theme="light"] .console-box { background: #111827; color: #E5E7EB; }
+
+  .empty-state, .error-banner {
+    padding: 14px 16px; border-radius: var(--r-md); display: flex; align-items: center;
+    justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: 13px;
+  }
+  .empty-state { background: var(--bg-elevated); border: 1px solid var(--border-subtle); color: var(--text-secondary); }
+  .error-banner { background: var(--err-soft); border: 1px solid rgba(239,68,68,0.28); color: var(--err); }
+
+  .view { display: none; flex-direction: column; gap: 18px; }
+  .view.active { display: flex; }
+
+  .toast-stack { position: fixed; right: 20px; bottom: 20px; z-index: 80; display: flex; flex-direction: column; gap: 8px; max-width: 340px; }
+  .toast {
+    background: var(--bg-elevated); color: var(--text-primary); border: 1px solid var(--border-hover);
+    border-left: 3px solid var(--accent); padding: 10px 14px; border-radius: var(--r-md);
+    box-shadow: var(--shadow-pop); font-size: 13px;
+  }
+  .toast.ok { border-left-color: var(--ok); }
+  .toast.err { border-left-color: var(--err); }
+
+  .modal-backdrop {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.6); z-index: 90;
+    display: none; align-items: center; justify-content: center; padding: 16px;
+  }
+  .modal-backdrop.open { display: flex; }
+  .modal {
+    width: 100%; max-width: 420px; background: var(--bg-panel); border: 1px solid var(--border-hover);
+    border-radius: var(--r-lg); padding: 20px; box-shadow: var(--shadow-pop); display: flex; flex-direction: column; gap: 14px;
+  }
+  .modal h3 { margin: 0; font-size: 16px; }
+  .modal p { margin: 0; color: var(--text-secondary); font-size: 13px; }
+
+  @media (max-width: 860px) {
+    .app { grid-template-columns: 1fr; }
+    .sidebar { flex-direction: row; align-items: center; flex-wrap: wrap; border-right: 0; border-bottom: 1px solid var(--border-subtle); padding: 10px 12px; gap: 8px; }
+    .nav { flex-direction: row; flex-wrap: wrap; }
+    .nav-btn { width: auto; }
+    .sidebar-footer { margin-top: 0; padding-top: 0; border-top: 0; flex-direction: row; margin-left: auto; }
+    .status-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .grid-2 { grid-template-columns: 1fr; }
+    .content { padding: 16px; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar" aria-label="Workbench navigation">
+    <div class="brand">
+      <div class="brand-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/>
+        </svg>
+      </div>
+      <div>
+        <div class="brand-title">ESP32 Extender</div>
+        <div class="brand-sub">NAT Router Workbench</div>
+      </div>
+    </div>
+
+    <nav class="nav">
+      <button class="nav-btn active" data-view="setup" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><circle cx="12" cy="20" r="1"/></svg>
+        <span>Overview &amp; Setup</span>
+      </button>
+      <button class="nav-btn" data-view="security" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+        <span>Security &amp; Tuning</span>
+      </button>
+      <button class="nav-btn" data-view="ota" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+        <span>Online OTA</span>
+      </button>
+      <button class="nav-btn" data-view="flash" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><line x1="9" y1="1" x2="9" y2="4"/><line x1="15" y1="1" x2="15" y2="4"/><line x1="9" y1="20" x2="9" y2="23"/><line x1="15" y1="20" x2="15" y2="23"/></svg>
+        <span>USB Flash &amp; Log</span>
+      </button>
+    </nav>
+
+    <div class="sidebar-footer">
+      <button class="btn btn-sm" id="themeBtn" type="button" aria-label="Toggle theme">Light Mode</button>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <h1 class="page-title" id="pageTitle">Overview &amp; Setup</h1>
+      <div class="top-actions">
+        <select class="select" id="portSelect" style="width:auto;min-width:140px;min-height:34px" aria-label="Select COM port">
+          <option value="">Scanning COM...</option>
+        </select>
+        <button class="btn btn-sm" id="refreshBtn" type="button">Refresh</button>
+      </div>
+    </header>
+
+    <div class="content">
+      <section class="status-strip" aria-label="Live status summary">
+        <div class="kpi">
+          <div class="kpi-label">USB Serial Port</div>
+          <div class="kpi-val tnum" id="kpiPort"><span class="dot warn"></span><span>Checking</span></div>
+          <div class="kpi-meta" id="kpiPortMeta">CP210x / CH340</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">Local Firmware</div>
+          <div class="kpi-val mono tnum" id="kpiFwHash">-</div>
+          <div class="kpi-meta tnum" id="kpiFwMeta">-</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">Wi-Fi Target</div>
+          <div class="kpi-val tnum" id="kpiProbe"><span class="dot warn"></span><span>Idle</span></div>
+          <div class="kpi-meta mono tnum" id="kpiProbeMeta">192.168.4.1</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">Security Posture</div>
+          <div class="kpi-val" id="kpiSec"><span class="dot ok"></span><span>Hardened</span></div>
+          <div class="kpi-meta" id="kpiSecMeta">AP-only · WPA2/WPA3</div>
+        </div>
+      </section>
+
+      <div id="globalBanner" style="display:none"></div>
+
+      <!-- VIEW 1: SETUP -->
+      <section class="view active" id="view-setup">
+        <div class="card">
+          <div class="card-head">
+            <h2 class="card-title">Quick Extender Setup</h2>
+            <div class="seg" role="radiogroup" aria-label="Device preset">
+              <button class="seg-btn active" type="button" data-preset="extender1">Extender 1</button>
+              <button class="seg-btn" type="button" data-preset="extender2">Extender 2</button>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="field">
+              <label class="field-label" for="staSsid">
+                Main Wi-Fi SSID (2.4 GHz)
+                <span class="help-wrap"><button class="help-btn" type="button" aria-label="Help">?</button><span class="help-pop">ESP32 sirf 2.4 GHz Wi-Fi extend kar sakta hai (5 GHz supported nahi).</span></span>
+              </label>
+              <input class="input" id="staSsid" placeholder="e.g. Home_WiFi_2G" autocomplete="off">
+            </div>
+            <div class="field">
+              <label class="field-label" for="staPass">Main Wi-Fi Password</label>
+              <div class="input-wrap">
+                <input class="input has-eye" id="staPass" type="password" placeholder="Upstream Wi-Fi password" autocomplete="off">
+                <button class="eye-btn" type="button" data-eye="staPass" aria-label="Show password">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                </button>
+              </div>
+            </div>
+            <div class="field">
+              <label class="field-label" for="apSsid">Extender AP SSID</label>
+              <input class="input" id="apSsid" value="ESP32 Extender" autocomplete="off">
+            </div>
+            <div class="field">
+              <label class="field-label" for="apPass">Extender AP Password (min 8)</label>
+              <div class="input-wrap">
+                <input class="input has-eye" id="apPass" type="password" placeholder="Min 8 characters" autocomplete="off">
+                <button class="eye-btn" type="button" data-eye="apPass" aria-label="Show password">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                </button>
+              </div>
+            </div>
+            <div class="field">
+              <label class="field-label" for="hostname">
+                Hostname
+                <span class="help-wrap"><button class="help-btn" type="button" aria-label="Help">?</button><span class="help-pop">Har ESP32 ke liye unique naam rakhein taake mDNS/router conflict na ho.</span></span>
+              </label>
+              <input class="input mono" id="hostname" value="esp32-extender-1" autocomplete="off">
+            </div>
+            <div class="field">
+              <label class="field-label" for="apIp">
+                Extender AP IP
+                <span class="help-wrap"><button class="help-btn" type="button" aria-label="Help">?</button><span class="help-pop">Extender 1: 192.168.4.1 | Extender 2: 192.168.5.1</span></span>
+              </label>
+              <input class="input mono tnum" id="apIp" value="192.168.4.1" autocomplete="off">
+            </div>
+          </div>
+
+          <div class="divider"></div>
+          <div class="actions">
+            <button class="btn btn-primary" id="applyBtn" type="button">Save &amp; Apply to ESP32</button>
+            <button class="btn" id="readStatusBtn" type="button">Read USB Status</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 2: SECURITY & TUNING -->
+      <section class="view" id="view-security">
+        <div class="card">
+          <div class="card-head">
+            <h2 class="card-title">Security Hardening &amp; Performance</h2>
+            <span class="badge ok">Defaults Recommended</span>
+          </div>
+
+          <div class="grid-2">
+            <div class="field">
+              <label class="field-label" for="webPass">
+                Web UI Admin Password
+                <span class="help-wrap"><button class="help-btn" type="button" aria-label="Help">?</button><span class="help-pop">192.168.4.1 kholne ke liye login password. Khaali chhorein to skip hoga.</span></span>
+              </label>
+              <div class="input-wrap">
+                <input class="input has-eye" id="webPass" type="password" placeholder="Optional strong password" autocomplete="off">
+                <button class="eye-btn" type="button" data-eye="webPass" aria-label="Show password">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                </button>
+              </div>
+            </div>
+            <div class="field">
+              <span class="field-label">Wi-Fi Security Mode</span>
+              <div class="seg" role="radiogroup" aria-label="AP auth mode">
+                <button class="seg-btn" type="button" data-auth="wpa2">WPA2</button>
+                <button class="seg-btn" type="button" data-auth="wpa3">WPA3</button>
+                <button class="seg-btn active" type="button" data-auth="wpa2wpa3">WPA2/WPA3</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="divider"></div>
+
+          <div class="toggle-row">
+            <div class="toggle-info">
+              <span class="toggle-name">AP-Only Web UI Lock</span>
+              <span class="help-wrap"><button class="help-btn" type="button" aria-label="Help">?</button><span class="help-pop">Admin panel ko main router (STA) side se block kar ke sirf AP par allow karta hai.</span></span>
+            </div>
+            <button class="switch" type="button" role="switch" aria-checked="true" id="swApOnly" aria-label="AP-Only Web UI Lock"></button>
+          </div>
+          <div class="toggle-row">
+            <div class="toggle-info">
+              <span class="toggle-name">Reconnect Watchdog (120s)</span>
+              <span class="help-wrap"><button class="help-btn" type="button" aria-label="Help">?</button><span class="help-pop">Upstream Wi-Fi 120s tak drop rahe to ESP32 khud reboot ho kar reconnect karta hai.</span></span>
+            </div>
+            <button class="switch" type="button" role="switch" aria-checked="true" id="swWatchdog" aria-label="Reconnect Watchdog"></button>
+          </div>
+          <div class="toggle-row">
+            <div class="toggle-info">
+              <span class="toggle-name">Status LED (GPIO2)</span>
+              <span class="help-wrap"><button class="help-btn" type="button" aria-label="Help">?</button><span class="help-pop">Onboard blue LED se Wi-Fi link status dikhta hai.</span></span>
+            </div>
+            <button class="switch" type="button" role="switch" aria-checked="true" id="swLed" aria-label="Status LED"></button>
+          </div>
+          <div class="toggle-row">
+            <div class="toggle-info">
+              <span class="toggle-name">Fast DNS (1.1.1.1)</span>
+              <span class="help-wrap"><button class="help-btn" type="button" aria-label="Help">?</button><span class="help-pop">AP clients ko upstream router ke bajaye direct Cloudflare 1.1.1.1 DNS deta hai.</span></span>
+            </div>
+            <button class="switch" type="button" role="switch" aria-checked="true" id="swDns" aria-label="Fast DNS"></button>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 3: ONLINE OTA -->
+      <section class="view" id="view-ota">
+        <div class="card">
+          <div class="card-head">
+            <h2 class="card-title">Online Firmware Check &amp; Download</h2>
+            <span class="badge ok" id="otaBadge">Ready</span>
+          </div>
+          <div class="grid-2">
+            <div class="kpi">
+              <div class="kpi-label">Local Build</div>
+              <div class="kpi-val mono tnum" id="otaLocalHash">-</div>
+              <div class="kpi-meta tnum" id="otaLocalMeta">-</div>
+            </div>
+            <div class="kpi">
+              <div class="kpi-label">GitHub Upstream</div>
+              <div class="kpi-val mono tnum" id="otaOnlineHash">Not checked</div>
+              <div class="kpi-meta tnum" id="otaOnlineMeta">martin-ger/esp32_nat_router</div>
+            </div>
+          </div>
+          <div class="kpi-meta mono tnum" id="otaSha" style="word-break:break-all">SHA-256: -</div>
+          <div class="actions">
+            <button class="btn" id="checkOtaBtn" type="button">Check Online Updates</button>
+            <button class="btn btn-primary" id="downloadOtaBtn" type="button">Download &amp; Verify</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2 class="card-title">Wireless OTA Push (No USB Needed)</h2>
+            <span class="help-wrap"><button class="help-btn" type="button" aria-label="Help">?</button><span class="help-pop">Pehle ESP32 Extender Wi-Fi se connect hon, phir /api/ota-upload par verified binary push karein.</span></span>
+          </div>
+          <div class="grid-2">
+            <div class="field">
+              <label class="field-label" for="otaHost">ESP32 IP / Hostname</label>
+              <input class="input mono tnum" id="otaHost" value="192.168.4.1">
+            </div>
+            <div class="field">
+              <label class="field-label" for="otaPass">ESP32 Web UI Password (if set)</label>
+              <div class="input-wrap">
+                <input class="input has-eye" id="otaPass" type="password" placeholder="Leave empty if open">
+                <button class="eye-btn" type="button" data-eye="otaPass" aria-label="Show password">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                </button>
+              </div>
+            </div>
+          </div>
+          <div class="actions">
+            <button class="btn" id="probeBtn" type="button">Test Wi-Fi Reachability</button>
+            <button class="btn btn-primary" id="pushOtaBtn" type="button">Push Wireless OTA</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 4: USB FLASH & LOG -->
+      <section class="view" id="view-flash">
+        <div class="card">
+          <div class="card-head">
+            <h2 class="card-title">USB Firmware Flasher</h2>
+            <span class="help-wrap"><button class="help-btn" type="button" aria-label="Help">?</button><span class="help-pop">Prebuilt bootloader + partition + OTA data + app binary USB se flash karta hai.</span></span>
+          </div>
+          <div class="toggle-row">
+            <div class="toggle-info">
+              <span class="toggle-name">Full Flash Erase before write</span>
+              <span class="help-wrap"><button class="help-btn" type="button" aria-label="Help">?</button><span class="help-pop">Purani Wi-Fi NVS settings wipe kar ke clean flash karta hai (destructive).</span></span>
+            </div>
+            <button class="switch" type="button" role="switch" aria-checked="false" id="swErase" aria-label="Full Flash Erase"></button>
+          </div>
+          <div class="actions">
+            <button class="btn btn-primary" id="flashBtn" type="button">Flash Firmware over USB</button>
+            <button class="btn" id="readStatusBtn2" type="button">Read Device Info</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2 class="card-title">Redacted Console Output</h2>
+            <div class="actions">
+              <button class="btn btn-sm" id="pauseLogBtn" type="button">Pause</button>
+              <button class="btn btn-sm" id="copyLogBtn" type="button">Copy</button>
+              <button class="btn btn-sm" id="clearLogBtn" type="button">Clear</button>
+            </div>
+          </div>
+          <div class="console-box" id="consoleBox" aria-live="polite">Ready. Passwords are always redacted from logs.</div>
+        </div>
+      </section>
+    </div>
+  </main>
+</div>
+
+<div class="toast-stack" id="toastStack" aria-live="polite"></div>
+
+<div class="modal-backdrop" id="confirmModal" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
+  <div class="modal">
+    <h3 id="confirmTitle">Confirm Action</h3>
+    <p id="confirmBody">Are you sure?</p>
+    <div class="actions" style="justify-content:flex-end">
+      <button class="btn" id="confirmCancel" type="button">Cancel</button>
+      <button class="btn btn-danger" id="confirmOk" type="button">Confirm</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const state = {
+    view: "setup",
+    apAuth: "wpa2wpa3",
+    presets: {},
+    logPaused: false,
+    logBuffer: [],
+    lastFocused: null,
+    confirmAction: null,
+  };
+
+  const $ = (id) => document.getElementById(id);
+  const VIEW_TITLES = {
+    setup: "Overview & Setup",
+    security: "Security & Tuning",
+    ota: "Online OTA Updates",
+    flash: "USB Flash & Console",
+  };
+
+  // Theme persistence
+  const savedTheme = localStorage.getItem("esp32_theme") || "dark";
+  document.documentElement.setAttribute("data-theme", savedTheme);
+  const updateThemeBtn = () => {
+    const t = document.documentElement.getAttribute("data-theme");
+    $("themeBtn").textContent = t === "dark" ? "Light Mode" : "Dark Mode";
+  };
+  updateThemeBtn();
+  $("themeBtn").addEventListener("click", () => {
+    const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+    document.documentElement.setAttribute("data-theme", next);
+    localStorage.setItem("esp32_theme", next);
+    updateThemeBtn();
+  });
+
+  // Toast
+  function toast(msg, kind = "") {
+    const el = document.createElement("div");
+    el.className = "toast " + kind;
+    el.textContent = msg;
+    $("toastStack").appendChild(el);
+    setTimeout(() => el.remove(), 3800);
+  }
+
+  // Console logging
+  function appendLog(text) {
+    const line = `[${new Date().toLocaleTimeString()}] ${text}`;
+    state.logBuffer.push(line);
+    if (state.logBuffer.length > 250) state.logBuffer.shift();
+    if (!state.logPaused) {
+      $("consoleBox").textContent = state.logBuffer.join("\n");
+      $("consoleBox").scrollTop = $("consoleBox").scrollHeight;
+    }
+  }
+
+  // Help popovers (click to pin)
+  document.querySelectorAll(".help-btn").forEach((btn) => {
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const wrap = btn.closest(".help-wrap");
+      const open = wrap.classList.contains("pinned");
+      document.querySelectorAll(".help-wrap.pinned").forEach((w) => w.classList.remove("pinned"));
+      if (!open) wrap.classList.add("pinned");
+    });
+  });
+  document.addEventListener("click", () => {
+    document.querySelectorAll(".help-wrap.pinned").forEach((w) => w.classList.remove("pinned"));
+  });
+
+  // Password eye toggles
+  document.querySelectorAll("[data-eye]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const inp = $(btn.dataset.eye);
+      inp.type = inp.type === "password" ? "text" : "password";
+    });
+  });
+
+  // Pill switches
+  function getSwitch(id) { return $(id).getAttribute("aria-checked") === "true"; }
+  function updateSecSummary() {
+    const apOnly = getSwitch("swApOnly");
+    const wd = getSwitch("swWatchdog");
+    const authLabel = state.apAuth === "wpa2wpa3" ? "WPA2/WPA3" : state.apAuth.toUpperCase();
+    $("kpiSec").innerHTML = `<span class="dot ${apOnly ? "ok" : "warn"}"></span><span>${apOnly ? "Hardened" : "STA Exposed"}</span>`;
+    $("kpiSecMeta").textContent = `${apOnly ? "AP-only" : "AP+STA"} · ${authLabel}${wd ? " · WD" : ""}`;
+  }
+  document.querySelectorAll(".switch").forEach((sw) => {
+    sw.addEventListener("click", () => {
+      sw.setAttribute("aria-checked", sw.getAttribute("aria-checked") === "true" ? "false" : "true");
+      updateSecSummary();
+    });
+  });
+
+  // Segmented controls
+  document.querySelectorAll("[data-auth]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("[data-auth]").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      state.apAuth = btn.dataset.auth;
+      updateSecSummary();
+    });
+  });
+
+  document.querySelectorAll("[data-preset]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const p = state.presets[btn.dataset.preset];
+      if (!p) return;
+      document.querySelectorAll("[data-preset]").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      $("apSsid").value = p.ap_ssid;
+      $("hostname").value = p.hostname;
+      $("apIp").value = p.ap_ip;
+      $("otaHost").value = p.ap_ip;
+      $("kpiProbeMeta").textContent = p.ap_ip;
+      toast(`Loaded preset: ${p.label}`, "ok");
+    });
+  });
+
+  // Navigation
+  function showView(name) {
+    state.view = name;
+    document.querySelectorAll(".nav-btn").forEach((b) => b.classList.toggle("active", b.dataset.view === name));
+    document.querySelectorAll(".view").forEach((v) => v.classList.toggle("active", v.id === "view-" + name));
+    $("pageTitle").textContent = VIEW_TITLES[name] || "Workbench";
+  }
+  document.querySelectorAll(".nav-btn").forEach((b) => b.addEventListener("click", () => showView(b.dataset.view)));
+
+  // Confirm modal with Esc & focus restore
+  function openConfirm(title, body, okLabel, onConfirm) {
+    state.lastFocused = document.activeElement;
+    $("confirmTitle").textContent = title;
+    $("confirmBody").textContent = body;
+    $("confirmOk").textContent = okLabel;
+    state.confirmAction = onConfirm;
+    $("confirmModal").classList.add("open");
+    $("confirmCancel").focus();
+  }
+  function closeConfirm() {
+    $("confirmModal").classList.remove("open");
+    state.confirmAction = null;
+    if (state.lastFocused) state.lastFocused.focus();
+  }
+  $("confirmCancel").addEventListener("click", closeConfirm);
+  $("confirmOk").addEventListener("click", () => {
+    const fn = state.confirmAction;
+    closeConfirm();
+    if (fn) fn();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && $("confirmModal").classList.contains("open")) closeConfirm();
+  });
+
+  // Busy button helper (double-submit lock)
+  async function withBusy(btn, busyText, fn) {
+    const orig = btn.innerHTML;
+    btn.disabled = true;
+    btn.innerHTML = `<span class="spinner" aria-hidden="true"></span><span>${busyText}</span>`;
+    try { return await fn(); }
+    finally { btn.disabled = false; btn.innerHTML = orig; }
+  }
+
+  function showBanner(type, text, actionLabel, onAction) {
+    const b = $("globalBanner");
+    b.style.display = "flex";
+    b.className = type === "error" ? "error-banner" : "empty-state";
+    b.innerHTML = `<span>${text}</span>`;
+    if (actionLabel && onAction) {
+      const btn = document.createElement("button");
+      btn.className = "btn btn-sm";
+      btn.type = "button";
+      btn.textContent = actionLabel;
+      btn.addEventListener("click", onAction);
+      b.appendChild(btn);
+    }
+  }
+  function hideBanner() { $("globalBanner").style.display = "none"; }
+
+  async function api(url, opts = {}) {
+    const res = await fetch(url, {
+      headers: { "Content-Type": "application/json", ...(opts.headers || {}) },
+      ...opts,
+    });
+    const data = await res.json().catch(() => ({ ok: false, error: "Invalid server response." }));
+    if (!res.ok || data.ok === false) {
+      throw new Error(data.error || data.msg || `Request failed (${res.status}).`);
+    }
+    return data;
+  }
+
+  function updateFirmwareUi(fw) {
+    if (!fw || !fw.exists) {
+      $("kpiFwHash").textContent = "Missing";
+      $("kpiFwMeta").textContent = "Download via OTA tab";
+      $("otaLocalHash").textContent = "Missing";
+      $("otaLocalMeta").textContent = "No .bin found";
+      $("otaSha").textContent = "SHA-256: -";
+      return;
+    }
+    const kb = (fw.size_bytes / 1024).toFixed(1) + " KB";
+    $("kpiFwHash").textContent = fw.git_hash || "-";
+    $("kpiFwMeta").textContent = `${kb} · ${fw.magic_ok ? "Magic 0xE9 OK" : "Invalid"}`;
+    $("otaLocalHash").textContent = fw.git_hash || "-";
+    $("otaLocalMeta").textContent = `${fw.build_time} · ${kb}`;
+    $("otaSha").textContent = `SHA-256: ${fw.sha256}`;
+  }
+
+  async function refreshHealth() {
+    try {
+      const data = await api("/api/health");
+      data.presets.forEach((p) => { state.presets[p.id] = p; });
+      updateFirmwareUi(data.firmware);
+      const sel = $("portSelect");
+      sel.innerHTML = "";
+      if (!data.ports.length) {
+        sel.innerHTML = `<option value="">No COM ports</option>`;
+        $("kpiPort").innerHTML = `<span class="dot warn"></span><span>None</span>`;
+        $("kpiPortMeta").textContent = "Plug ESP32 via USB";
+        showBanner("empty", "Koi ESP32 COM port detect nahi hua. USB se connect karein ya Wireless OTA use karein.", "Retry Scan", refreshHealth);
+      } else {
+        data.ports.forEach((p) => {
+          const opt = document.createElement("option");
+          opt.value = p.device;
+          opt.textContent = `${p.device}${p.likely_esp32 ? " (ESP32)" : ""}`;
+          if (p.device === data.selected_port) opt.selected = true;
+          sel.appendChild(opt);
+        });
+        if (data.selected_port) {
+          hideBanner();
+          $("kpiPort").innerHTML = `<span class="dot ok"></span><span>${data.selected_port}</span>`;
+          $("kpiPortMeta").textContent = "Ready for USB CLI / Flash";
+        } else {
+          $("kpiPort").innerHTML = `<span class="dot warn"></span><span>No ESP32</span>`;
+          $("kpiPortMeta").textContent = "Only system COM ports";
+          showBanner("empty", "System COM ports mile, lekin CP210x/CH340 ESP32 nahi mila.", "Retry Scan", refreshHealth);
+        }
+      }
+    } catch (err) {
+      showBanner("error", err.message, "Retry", refreshHealth);
+    }
+  }
+
+  // Actions
+  $("refreshBtn").addEventListener("click", () => withBusy($("refreshBtn"), "Scanning...", refreshHealth));
+
+  $("applyBtn").addEventListener("click", () => withBusy($("applyBtn"), "Applying...", async () => {
+    hideBanner();
+    try {
+      const payload = {
+        port: $("portSelect").value || null,
+        sta_ssid: $("staSsid").value.trim(),
+        sta_pass: $("staPass").value,
+        ap_ssid: $("apSsid").value.trim(),
+        ap_pass: $("apPass").value,
+        web_pass: $("webPass").value,
+        hostname: $("hostname").value.trim(),
+        ap_ip: $("apIp").value.trim(),
+        ap_auth: state.apAuth,
+        watchdog_s: getSwitch("swWatchdog") ? 120 : 0,
+        led_gpio: getSwitch("swLed") ? "2" : "none",
+        ap_dns: getSwitch("swDns") ? "1.1.1.1" : "",
+        web_bind: getSwitch("swApOnly") ? "ap" : "ap,sta",
+        apply_optimizations: true,
+        restart_after: true,
+      };
+      const res = await api("/api/serial/configure", { method: "POST", body: JSON.stringify(payload) });
+      appendLog(res.log);
+      $("otaHost").value = payload.ap_ip || "192.168.4.1";
+      $("kpiProbeMeta").textContent = $("otaHost").value;
+      toast("ESP32 configured & restarted!", "ok");
+    } catch (err) {
+      showBanner("error", err.message);
+      appendLog("ERROR: " + err.message);
+      toast(err.message, "err");
+    }
+  }));
+
+  async function doReadStatus(btn) {
+    await withBusy(btn, "Reading...", async () => {
+      try {
+        const res = await api("/api/serial/status", {
+          method: "POST",
+          body: JSON.stringify({ port: $("portSelect").value || null }),
+        });
+        appendLog(`=== ${res.port} STATUS ===\n${res.raw_status}\n${res.raw_config}\n${res.raw_ota}`);
+        showView("flash");
+        toast("Device status read (redacted).", "ok");
+      } catch (err) {
+        showBanner("error", err.message);
+        toast(err.message, "err");
+      }
+    });
+  }
+  $("readStatusBtn").addEventListener("click", () => doReadStatus($("readStatusBtn")));
+  $("readStatusBtn2").addEventListener("click", () => doReadStatus($("readStatusBtn2")));
+
+  $("checkOtaBtn").addEventListener("click", () => withBusy($("checkOtaBtn"), "Checking...", async () => {
+    try {
+      const res = await api("/api/ota/check");
+      updateFirmwareUi(res.local);
+      $("otaOnlineHash").textContent = res.online.git_hash || "Unknown";
+      $("otaOnlineMeta").textContent = res.online.build_time || "-";
+      if (res.update_available) {
+        $("otaBadge").className = "badge warn";
+        $("otaBadge").textContent = "Update Available";
+        toast("Naya upstream firmware available hai!", "ok");
+      } else {
+        $("otaBadge").className = "badge ok";
+        $("otaBadge").textContent = "Up to date";
+        toast("Local firmware already latest hai.", "ok");
+      }
+    } catch (err) {
+      $("otaBadge").className = "badge err";
+      $("otaBadge").textContent = "Check Failed";
+      toast(err.message, "err");
+    }
+  }));
+
+  $("downloadOtaBtn").addEventListener("click", () => withBusy($("downloadOtaBtn"), "Downloading...", async () => {
+    try {
+      const res = await api("/api/ota/download", { method: "POST", body: JSON.stringify({}) });
+      updateFirmwareUi(res.local);
+      $("otaBadge").className = "badge ok";
+      $("otaBadge").textContent = "Verified";
+      appendLog(`OTA downloaded & verified: ${res.verified.size_bytes} bytes, SHA-256 ${res.verified.sha256}`);
+      toast("Firmware downloaded & verified!", "ok");
+    } catch (err) {
+      toast(err.message, "err");
+      appendLog("OTA ERROR: " + err.message);
+    }
+  }));
+
+  $("probeBtn").addEventListener("click", () => withBusy($("probeBtn"), "Probing...", async () => {
+    const host = $("otaHost").value.trim() || "192.168.4.1";
+    try {
+      const res = await api(`/api/esp/probe?host=${encodeURIComponent(host)}`);
+      $("kpiProbeMeta").textContent = res.host;
+      if (res.reachable) {
+        $("kpiProbe").innerHTML = `<span class="dot ok"></span><span>Online</span>`;
+        toast(`ESP32 ${res.host} reachable (HTTP ${res.status_code}).`, "ok");
+      } else {
+        $("kpiProbe").innerHTML = `<span class="dot err"></span><span>Offline</span>`;
+        toast(`ESP32 ${res.host} unreachable. Extender Wi-Fi connect karein.`, "err");
+      }
+    } catch (err) {
+      toast(err.message, "err");
+    }
+  }));
+
+  $("pushOtaBtn").addEventListener("click", () => {
+    const host = $("otaHost").value.trim() || "192.168.4.1";
+    openConfirm(
+      "Push Wireless OTA Update",
+      `Verified local firmware ko http://${host}/api/ota-upload par upload karein? Update ke dauran ESP32 reboot hoga.`,
+      "Push OTA",
+      () => withBusy($("pushOtaBtn"), "Uploading...", async () => {
+        try {
+          const res = await api("/api/ota/push", {
+            method: "POST",
+            body: JSON.stringify({ host, router_password: $("otaPass").value }),
+          });
+          appendLog(`OTA Push to ${res.host}: ${res.msg} (${res.size_bytes} bytes)`);
+          toast(res.msg || "Wireless OTA complete!", "ok");
+        } catch (err) {
+          appendLog("OTA PUSH ERROR: " + err.message);
+          toast(err.message, "err");
+        }
+      })
+    );
+  });
+
+  function runFlash(erase) {
+    withBusy($("flashBtn"), erase ? "Erasing & Flashing..." : "Flashing...", async () => {
+      try {
+        const res = await api("/api/serial/flash", {
+          method: "POST",
+          body: JSON.stringify({ port: $("portSelect").value || null, erase }),
+        });
+        appendLog(res.log);
+        toast(`Flashed successfully on ${res.port}!`, "ok");
+      } catch (err) {
+        appendLog("FLASH ERROR: " + err.message);
+        toast(err.message, "err");
+      }
+    });
+  }
+  $("flashBtn").addEventListener("click", () => {
+    const erase = getSwitch("swErase");
+    if (erase) {
+      openConfirm(
+        "Full Flash Erase & Reflash",
+        "Yeh action ESP32 ki saari saved Wi-Fi aur Admin Password settings wipe kar dega. Continue karein?",
+        "Erase & Flash",
+        () => runFlash(true)
+      );
+    } else {
+      runFlash(false);
+    }
+  });
+
+  // Console controls
+  $("pauseLogBtn").addEventListener("click", () => {
+    state.logPaused = !state.logPaused;
+    $("pauseLogBtn").textContent = state.logPaused ? "Resume" : "Pause";
+    if (!state.logPaused) $("consoleBox").textContent = state.logBuffer.join("\n");
+  });
+  $("copyLogBtn").addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText($("consoleBox").textContent);
+      toast("Console log copied!", "ok");
+    } catch { toast("Copy fail hua.", "err"); }
+  });
+  $("clearLogBtn").addEventListener("click", () => {
+    state.logBuffer = [];
+    $("consoleBox").textContent = "Cleared.";
+  });
+
+  updateSecSummary();
+  refreshHealth();
+})();
+</script>
+</body>
+</html>

@@ -11,17 +11,33 @@ DEFAULT_WATCHDOG_S = 120
 DEFAULT_LED_GPIO = "2"
 DEFAULT_AP_DNS = "1.1.1.1"
 DEFAULT_WEB_BIND = "ap"
+DEFAULT_AP_AUTH = "wpa2wpa3"
+VALID_AP_AUTH = ("wpa2", "wpa3", "wpa2wpa3")
+VALID_WEB_BIND = ("ap", "sta", "vpn", "all", "ap,sta")
+
+
+def list_serial_ports():
+    ports = list(serial.tools.list_ports.comports())
+    result = []
+    for p in ports:
+        desc = p.description or ""
+        low = desc.lower()
+        likely = any(k in low for k in ("cp210", "ch340", "ch341", "uart", "usb", "ftdi"))
+        if not likely and p.device not in ("COM1", "COM3"):
+            likely = False
+        result.append({
+            "device": p.device,
+            "description": desc,
+            "likely_esp32": likely,
+        })
+    return result
 
 
 def find_esp32_port():
-    ports = list(serial.tools.list_ports.comports())
-    candidates = []
-    for p in ports:
-        desc = (p.description or "").lower()
-        if any(k in desc for k in ("cp210", "ch340", "ch341", "uart", "usb")):
-            candidates.append(p.device)
+    ports = list_serial_ports()
+    candidates = [p["device"] for p in ports if p["likely_esp32"]]
     if not candidates:
-        candidates = [p.device for p in ports if p.device not in ("COM1", "COM3")]
+        candidates = [p["device"] for p in ports if p["device"] not in ("COM1", "COM3")]
     return candidates[0] if candidates else None
 
 
@@ -30,7 +46,7 @@ def quote_arg(value: str) -> str:
     return f'"{escaped}"'
 
 
-def redact_output(text: str, secrets) -> str:
+def redact_output(text: str, secrets=()) -> str:
     out = text
     for secret in secrets:
         if secret:
@@ -78,6 +94,28 @@ def validate_ap_password(ap_pass: str) -> str:
     return ap_pass
 
 
+def read_device_status(port: str) -> dict:
+    try:
+        with serial.Serial(port, 115200, timeout=0.5) as ser:
+            if not wait_for_prompt(ser, timeout=10.0):
+                raise RuntimeError(
+                    "ESP32 prompt (esp32>) nahi mila. Check karein ke esp32_nat_router firmware flash hai aur koi aur app COM port use nahi kar rahi."
+                )
+            raw_status = redact_output(send_cli(ser, "show status", wait_s=2.0))
+            raw_config = redact_output(send_cli(ser, "show config", wait_s=2.0))
+            raw_ota = redact_output(send_cli(ser, "show ota", wait_s=2.0))
+            return {
+                "port": port,
+                "raw_status": raw_status,
+                "raw_config": raw_config,
+                "raw_ota": raw_ota,
+            }
+    except serial.SerialException:
+        raise RuntimeError(
+            f"COM port {port} open nahi ho saka. USB cable, CP210x/CH340 driver check karein aur serial monitor band karein."
+        )
+
+
 def configure_device(
     port: str,
     sta_ssid: str,
@@ -89,11 +127,19 @@ def configure_device(
     led_gpio: str = DEFAULT_LED_GPIO,
     ap_dns: str = DEFAULT_AP_DNS,
     web_bind: str = DEFAULT_WEB_BIND,
+    ap_auth: str = DEFAULT_AP_AUTH,
     hostname: str = "",
     ap_ip: str = "",
     apply_optimizations: bool = True,
     restart_after: bool = True,
-):
+) -> str:
+    if ap_auth not in VALID_AP_AUTH:
+        raise ValueError(f"Invalid AP auth mode '{ap_auth}'. Use one of: {', '.join(VALID_AP_AUTH)}.")
+    if web_bind not in VALID_WEB_BIND:
+        raise ValueError(f"Invalid web_bind '{web_bind}'. Use one of: {', '.join(VALID_WEB_BIND)}.")
+    if watchdog_s < 0 or watchdog_s > 65535:
+        raise ValueError("Watchdog timeout 0 se 65535 seconds ke darmiyan hona chahiye.")
+
     secrets = [sta_pass, ap_pass, web_pass]
     commands = [
         (f"set_sta {quote_arg(sta_ssid)} {quote_arg(sta_pass)}", f'set_sta "{sta_ssid}" "<REDACTED>"'),
@@ -108,13 +154,20 @@ def configure_device(
     if ap_ip:
         commands.append((f"set_ap_ip {ap_ip}", f"set_ap_ip {ap_ip}"))
     if apply_optimizations:
+        commands.append((f"set_ap_auth {ap_auth}", f"set_ap_auth {ap_auth}"))
         commands.append((f"set_watchdog {watchdog_s}", f"set_watchdog {watchdog_s}"))
         commands.append((f"set_led_gpio {led_gpio}", f"set_led_gpio {led_gpio}"))
         if ap_dns:
             commands.append((f"set_ap_dns {ap_dns}", f"set_ap_dns {ap_dns}"))
         commands.append((f"web_ui bind {web_bind}", f"web_ui bind {web_bind}"))
 
-    print(f"\nConnecting to ESP32 CLI on {port} (115200 baud)...")
+    logs = []
+
+    def emit(line: str):
+        print(line)
+        logs.append(line)
+
+    emit(f"Connecting to ESP32 CLI on {port} (115200 baud)...")
     try:
         with serial.Serial(port, 115200, timeout=0.5) as ser:
             if not wait_for_prompt(ser, timeout=12.0):
@@ -123,28 +176,29 @@ def configure_device(
                 )
 
             for raw_cmd, safe_label in commands:
-                print(f">>> {safe_label}")
+                emit(f">>> {safe_label}")
                 out = send_cli(ser, raw_cmd, wait_s=2.0)
                 if out:
-                    print(redact_output(out, secrets))
+                    emit(redact_output(out, secrets))
 
-            print(">>> show config")
+            emit(">>> show config")
             cfg_out = send_cli(ser, "show config", wait_s=2.0)
             if cfg_out:
-                print(redact_output(cfg_out, secrets))
+                emit(redact_output(cfg_out, secrets))
 
             if restart_after:
-                print(">>> restart (waiting for boot & Wi-Fi link...)")
+                emit(">>> restart (waiting for boot & Wi-Fi link...)")
                 ser.reset_input_buffer()
                 ser.write(b"restart\r\n")
                 time.sleep(5.5)
                 boot_out = ser.read_all().decode("utf-8", errors="replace").strip()
                 if boot_out:
-                    print(redact_output(boot_out, secrets))
+                    emit(redact_output(boot_out, secrets))
     except serial.SerialException:
         raise RuntimeError(
             f"COM port {port} open nahi ho saka. USB cable, CP210x/CH340 driver check karein aur serial monitor band karein."
         )
+    return "\n".join(logs)
 
 
 def parse_args(argv=None):
@@ -156,6 +210,12 @@ def parse_args(argv=None):
     parser.add_argument("--ap-ssid", help="Extender SoftAP SSID (default: ESP32 Extender).")
     parser.add_argument("--hostname", default="", help="Unique mDNS/DHCP hostname (e.g. esp32-extender-2).")
     parser.add_argument("--ap-ip", default="", help="Custom AP IP (e.g. 192.168.5.1 for 2nd extender).")
+    parser.add_argument(
+        "--ap-auth",
+        default=DEFAULT_AP_AUTH,
+        choices=list(VALID_AP_AUTH),
+        help=f"SoftAP Wi-Fi security mode (default: {DEFAULT_AP_AUTH}).",
+    )
     parser.add_argument(
         "--watchdog",
         type=int,
@@ -175,13 +235,13 @@ def parse_args(argv=None):
     parser.add_argument(
         "--web-bind",
         default=DEFAULT_WEB_BIND,
-        choices=["ap", "sta", "vpn", "all", "ap,sta"],
-        help=f"Interfaces allowed to access Web UI (default: {DEFAULT_WEB_BIND}).",
+        choices=["ap", "sta", "vpn", "all"],
+        help=f"Interfaces allowed to access Web UI (default: {DEFAULT_WEB_BIND}; ap,sta also accepted).",
     )
     parser.add_argument(
         "--no-optimize",
         action="store_true",
-        help="Skip watchdog, LED, DNS, and Web UI bind hardening commands.",
+        help="Skip watchdog, LED, DNS, WPA2/WPA3, and Web UI bind hardening commands.",
     )
     parser.add_argument(
         "--no-restart",
@@ -211,9 +271,6 @@ def main():
             print("Check karein ke Silicon Labs CP210x / CH340 driver install hai aur ESP32 USB se connected hai.")
             sys.exit(1)
 
-        if args.watchdog < 0 or args.watchdog > 65535:
-            raise ValueError("Watchdog timeout 0 se 65535 seconds ke darmiyan hona chahiye.")
-
         sta_ssid, sta_pass, ap_ssid, ap_pass, web_pass = prompt_credentials(args.sta_ssid, args.ap_ssid)
         configure_device(
             port=port,
@@ -226,6 +283,7 @@ def main():
             led_gpio=args.led_gpio,
             ap_dns=args.dns,
             web_bind=args.web_bind,
+            ap_auth=args.ap_auth,
             hostname=args.hostname,
             ap_ip=args.ap_ip,
             apply_optimizations=not args.no_optimize,
@@ -236,7 +294,10 @@ def main():
         print(f"1. Phone/Laptop se Wi-Fi '{ap_ssid}' connect karein.")
         print(f"2. Browser mein http://{ap_host} kholein (Web UI sirf '{args.web_bind}' par allowed hai).")
         if not args.no_optimize:
-            print(f"3. Optimizations: watchdog={args.watchdog}s, led_gpio={args.led_gpio}, dns={args.dns or 'upstream'}.")
+            print(
+                f"3. Optimizations: auth={args.ap_auth}, watchdog={args.watchdog}s, "
+                f"led_gpio={args.led_gpio}, dns={args.dns or 'upstream'}."
+            )
     except (ValueError, RuntimeError) as exc:
         print(f"ERROR: {exc}")
         sys.exit(1)
