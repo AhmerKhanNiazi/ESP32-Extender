@@ -14,44 +14,48 @@
 <style>\
 * { box-sizing: border-box; margin: 0; padding: 0; }\
 body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; background: linear-gradient(135deg, #05070A 0%, #0E131B 100%); color: #e0e0e0; padding: 1rem; min-height: 100vh; line-height: 1.6; }\
-h1 { font-size: 1.5rem; font-weight: 600; color: #38BDF8; margin-bottom: 1rem; text-shadow: none; }\
-h2 { font-size: 1.15rem; font-weight: 500; color: #38BDF8; margin: 1.5rem 0 0.75rem 0; padding-bottom: 0.5rem; border-bottom: 1px solid rgba(56, 189, 248, 0.2); }\
+h1 { font-size: 1.5rem; font-weight: 600; color: #3B82F6; margin-bottom: 1rem; text-shadow: none; }\
+h2 { font-size: 1.15rem; font-weight: 500; color: #3B82F6; margin: 1.5rem 0 0.75rem 0; padding-bottom: 0.5rem; border-bottom: 1px solid rgba(255,255,255,0.10); }\
 #container { max-width: 500px; margin: 0 auto; padding: 1.5rem; background: rgba(14, 19, 27, 0.92); border-radius: 16px; box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4); backdrop-filter: blur(10px); }\
 form { margin-bottom: 1.5rem; }\
 table { width: 100%; border-collapse: collapse; }\
 td { padding: 0.5rem 0; vertical-align: top; }\
 td:first-child { color: #888; font-size: 0.9rem; padding-right: 0.75rem; width: 35%; text-align: right; }\
-input[type='text'], input[type='password'], input[type='number'] { width: 100%; background: rgba(21, 28, 39, 0.72); border: 1px solid rgba(56, 189, 248, 0.2); border-radius: 8px; color: #e0e0e0; padding: 0.75rem; font-size: 0.95rem; }\
-input[type='text']:focus, input[type='password']:focus, input[type='number']:focus, select:focus { outline: none; border-color: #38BDF8; box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.1); background: rgba(22, 33, 62, 0.8); }\
+input[type='text'], input[type='password'], input[type='number'] { width: 100%; background: rgba(21, 28, 39, 0.72); border: 1px solid rgba(255,255,255,0.10); border-radius: 8px; color: #e0e0e0; padding: 0.75rem; font-size: 0.95rem; }\
+input[type='text']:focus, input[type='password']:focus, input[type='number']:focus, select:focus { outline: none; border-color: #3B82F6; box-shadow: 0 0 0 3px rgba(59,130,246,0.12); background: rgba(22, 33, 62, 0.8); }\
 input::placeholder { color: #666; }\
-select { width: 100%; background: rgba(21, 28, 39, 0.72); border: 1px solid rgba(56, 189, 248, 0.2); border-radius: 8px; color: #e0e0e0; padding: 0.75rem; font-size: 0.95rem; cursor: pointer; -webkit-appearance: none; -moz-appearance: none; appearance: none; background-image: url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%2300d9ff' stroke-width='1.5' fill='none'/%3E%3C/svg%3E\"); background-repeat: no-repeat; background-position: right 0.75rem center; padding-right: 2rem; }\
+select { width: 100%; background: rgba(21, 28, 39, 0.72); border: 1px solid rgba(255,255,255,0.10); border-radius: 8px; color: #e0e0e0; padding: 0.75rem; font-size: 0.95rem; cursor: pointer; -webkit-appearance: none; -moz-appearance: none; appearance: none; background-image: url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%2300d9ff' stroke-width='1.5' fill='none'/%3E%3C/svg%3E\"); background-repeat: no-repeat; background-position: right 0.75rem center; padding-right: 2rem; }\
 select option { background: #0E131B; color: #e0e0e0; }\
 input[type='checkbox'], input[type='radio'] { -webkit-appearance: none; -moz-appearance: none; appearance: none; width: 18px; height: 18px; border: 2px solid rgba(56, 189, 248, 0.3); border-radius: 4px; background: rgba(21, 28, 39, 0.72); cursor: pointer; vertical-align: middle; position: relative; flex-shrink: 0; }\
 input[type='radio'] { border-radius: 50%; }\
-input[type='checkbox']:checked, input[type='radio']:checked { background: #38BDF8; border-color: #38BDF8; }\
+input[type='checkbox']:checked, input[type='radio']:checked { background: #3B82F6; border-color: #3B82F6; }\
 input[type='checkbox']:checked::after { content: ''; position: absolute; left: 4px; top: 1px; width: 6px; height: 10px; border: solid #05070A; border-width: 0 2px 2px 0; transform: rotate(45deg); }\
 input[type='radio']:checked::after { content: ''; position: absolute; left: 3px; top: 3px; width: 8px; height: 8px; border-radius: 50%; background: #05070A; }\
-input[type='checkbox']:focus, input[type='radio']:focus { outline: none; border-color: #38BDF8; box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.1); }\
+input[type='checkbox']:focus, input[type='radio']:focus { outline: none; border-color: #3B82F6; box-shadow: 0 0 0 3px rgba(59,130,246,0.12); }\
 .ok-button, .red-button { border: none; border-radius: 8px; padding: 0.75rem 1.5rem; font-size: 0.95rem; font-weight: 600; cursor: pointer; width: 100%; margin-top: 0.5rem; }\
 .ok-button { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: #fff; box-shadow: 0 4px 15px rgba(102, 126, 234, 0.4); }\
 .red-button { background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%); color: #fff; box-shadow: 0 4px 15px rgba(245, 87, 108, 0.4); }\
 small { display: block; color: #888; font-size: 0.85rem; margin-top: 0.5rem; line-height: 1.4; }\
 @media (max-width: 600px) { body { padding: 0.5rem; } #container { padding: 1rem; } h1 { font-size: 1.25rem; } h2 { font-size: 1rem; } td:first-child { font-size: 0.8rem; width: 40%; } input[type='text'], input[type='password'], input[type='number'], select { font-size: 0.9rem; padding: 0.65rem; } select { padding-right: 1.75rem; } .ok-button, .red-button { font-size: 0.9rem; padding: 0.65rem 1.25rem; } }\
-\
-body{background:#05070A;background-image:radial-gradient(ellipse 80vh 45vh at 50vw 0vh,rgba(56,189,248,0.14),transparent);color:#F1F5F9;font-family:Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;font-variant-numeric:tabular-nums;}\
-h1{color:#F8FAFC;font-size:1.55rem;font-weight:700;letter-spacing:-0.025em;text-shadow:none;}\
-h2{color:#E2E8F0;font-weight:600;letter-spacing:-0.015em;}\
-#container,.card,.section{background:rgba(14,19,27,0.92);border:1px solid rgba(255,255,255,0.08);border-radius:16px;box-shadow:0 20px 48px rgba(0,0,0,0.48);backdrop-filter:blur(16px);}\
-.status-table,.info-box,.form-section,.rule-list,.table-wrap{background:rgba(21,28,39,0.72);border:1px solid rgba(255,255,255,0.07);border-radius:12px;}\
-.status-table td:first-child{color:#94A3B8;}\
-.status-table td{border-bottom:1px solid rgba(255,255,255,0.06);}\
-input[type=text],input[type=password],input[type=number],select,textarea{background:#090D13;color:#F1F5F9;border:1px solid rgba(255,255,255,0.10);border-radius:10px;padding:0.62rem 0.85rem;font-variant-numeric:tabular-nums;}\
-input:focus,select:focus,textarea:focus{outline:2px solid #38BDF8;outline-offset:1px;border-color:#38BDF8;}\
-button,input[type=submit],.btn,a.btn,a.button{background:#38BDF8;color:#05070A;font-weight:600;border:none;border-radius:9999px;box-shadow:none;letter-spacing:-0.01em;transition:background 140ms ease,transform 80ms ease;}\
-button:hover,input[type=submit]:hover,.btn:hover,a.btn:hover{background:#0EA5E9;transform:translateY(-1px);}\
-.btn-secondary,.secondary,a.nav-link{background:#151C27;color:#E2E8F0;border:1px solid rgba(255,255,255,0.12);border-radius:9999px;}\
-a{color:#38BDF8;text-decoration:none;}\
-a:hover{color:#7DD3FC;}\
+\\
+body{background:#08090A;background-image:none;color:#E6EAF0;font-family:Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;font-size:14px;line-height:1.5;font-variant-numeric:tabular-nums;}\
+h1{color:#E6EAF0;font-size:1.35rem;font-weight:600;letter-spacing:-0.02em;text-shadow:none;margin-bottom:0.35rem;}\
+h2{color:#E6EAF0;font-size:1.05rem;font-weight:600;letter-spacing:-0.01em;margin:1.25rem 0 0.65rem 0;}\
+h3{color:#9CA3AF;font-size:0.85rem;font-weight:600;}\
+#container,.card,.section{background:#101215;border:1px solid rgba(255,255,255,0.07);border-radius:10px;box-shadow:0 8px 28px rgba(0,0,0,0.4);backdrop-filter:none;}\
+.status-table,.info-box,.form-section,.rule-list,.table-wrap{background:#171A1F;border:1px solid rgba(255,255,255,0.06);border-radius:8px;}\
+.status-table td:first-child{color:#9CA3AF;font-weight:500;}\
+.status-table td{border-bottom:1px solid rgba(255,255,255,0.06);padding:0.6rem 0.5rem;}\
+input[type=text],input[type=password],input[type=number],select,textarea{background:#0C0E11;color:#E6EAF0;border:1px solid rgba(255,255,255,0.10);border-radius:6px;padding:0.55rem 0.75rem;min-height:40px;font-variant-numeric:tabular-nums;}\
+input:focus,select:focus,textarea:focus{outline:2px solid #3B82F6;outline-offset:1px;border-color:#3B82F6;box-shadow:none;}\
+button,input[type=submit],.ok-button,.btn,a.btn,a.button{background:#3B82F6;color:#FFFFFF;font-weight:500;border:1px solid #3B82F6;border-radius:6px;box-shadow:none;min-height:40px;padding:0.55rem 1rem;transition:background 120ms ease;}\
+button:hover,input[type=submit]:hover,.ok-button:hover,.btn:hover,a.btn:hover{background:#2563EB;border-color:#2563EB;transform:none;opacity:1;}\
+.red-button{background:rgba(239,68,68,0.14);color:#F87171;border:1px solid rgba(239,68,68,0.35);border-radius:6px;box-shadow:none;min-height:40px;}\
+.red-button:hover{background:rgba(239,68,68,0.24);}\
+.btn-secondary,.secondary,a.nav-link{background:#171A1F;color:#E6EAF0;border:1px solid rgba(255,255,255,0.12);border-radius:6px;}\
+.btn-secondary:hover,.secondary:hover,a.nav-link:hover{background:#1F242B;}\
+a{color:#60A5FA;text-decoration:none;}\
+a:hover{color:#93C5FD;}\
 </style>\
 <body>\
 <div id='container'>\
@@ -69,7 +73,7 @@ var qs = window.location.search.substr(1);\
 var formSubmitted = qs.indexOf('ap_ssid=') !== -1 || (qs.indexOf('ssid=') !== -1 && qs.indexOf('password=') !== -1) || qs.indexOf('staticip=') !== -1 || qs.indexOf('reset=') !== -1 || qs.indexOf('disable_interface=') !== -1;\
 if (formSubmitted) {\
 document.getElementById('container').style.display = 'none';\
-document.body.innerHTML ='<div id=\"container\"><h1>Configuration</h1><p style=\"text-align:center; margin: 2rem 0; color: #38BDF8;\">Settings saved! Rebooting...</p></div>';\
+document.body.innerHTML ='<div id=\"container\"><h1>Configuration</h1><p style=\"text-align:center; margin: 2rem 0; color: #3B82F6;\">Settings saved! Rebooting...</p></div>';\
 setTimeout(\"location.href = '/'\", 10000);\
 }\
 </script>"
@@ -246,14 +250,14 @@ setTimeout(\"location.href = '/'\", 10000);\
 <div id='onlineOtaStatus' style='margin-top:0.5rem;font-size:0.88rem;'></div>\
 </td></tr>\
 <tr><td>Upload</td><td>\
-<label style='display:inline-block;padding:0.6rem 1rem;background:rgba(22,33,62,0.6);border:1px solid rgba(56,189,248,0.2);border-radius:8px;color:#e0e0e0;font-size:0.9rem;cursor:pointer;transition:all 0.3s;margin-bottom:0.5rem;'>\
+<label style='display:inline-block;padding:0.6rem 1rem;background:#171A1F;border:1px solid rgba(255,255,255,0.10);border-radius:8px;color:#e0e0e0;font-size:0.9rem;cursor:pointer;transition:all 0.3s;margin-bottom:0.5rem;'>\
 <input type='file' id='otaFile' accept='.bin' style='display:none;'/>\
 <span id='otaFileName'>Choose .bin file...</span>\
 </label><br/>\
 <button type='button' onclick='uploadOTA()' class='ok-button'>Upload Firmware</button>\
 <div id='otaProgress' style='margin-top:0.5rem;'>\
-<div id='otaBar' style='display:none;height:6px;background:rgba(56,189,248,0.2);border-radius:3px;overflow:hidden;'>\
-<div id='otaBarFill' style='height:100%;width:0;background:#38BDF8;transition:width 0.3s;'></div>\
+<div id='otaBar' style='display:none;height:6px;background:rgba(255,255,255,0.10);border-radius:3px;overflow:hidden;'>\
+<div id='otaBarFill' style='height:100%;width:0;background:#3B82F6;transition:width 0.3s;'></div>\
 </div>\
 </div>\
 <div id='otaStatus' style='margin-top:0.5rem;font-size:0.9rem;'></div>\
@@ -262,13 +266,13 @@ setTimeout(\"location.href = '/'\", 10000);\
 <h3 style='font-size:1rem;color:#aaa;margin:1.5rem 0 0.5rem;'>Config Backup / Restore</h3>\
 <table>\
 <tr><td>Export</td><td>\
-<input type='password' id='expPass' placeholder='Passphrase (leave empty for plain)' style='width:100%;margin-bottom:0.4rem;background:rgba(22,33,62,0.6);border:1px solid rgba(56,189,248,0.2);border-radius:8px;color:#e0e0e0;padding:0.6rem;font-size:0.9rem;box-sizing:border-box;'/><br/>\
+<input type='password' id='expPass' placeholder='Passphrase (leave empty for plain)' style='width:100%;margin-bottom:0.4rem;background:#171A1F;border:1px solid rgba(255,255,255,0.10);border-radius:8px;color:#e0e0e0;padding:0.6rem;font-size:0.9rem;box-sizing:border-box;'/><br/>\
 <button type='button' onclick='downloadConfig()' class='ok-button'>Write Config</button>\
 <div id='exportStatus' style='margin-top:0.5rem;font-size:0.9rem;'></div>\
 </td></tr>\
 <tr><td>Import</td><td>\
-<input type='password' id='impPass' placeholder='Passphrase (if encrypted)' style='width:100%;margin-bottom:0.4rem;background:rgba(22,33,62,0.6);border:1px solid rgba(56,189,248,0.2);border-radius:8px;color:#e0e0e0;padding:0.6rem;font-size:0.9rem;box-sizing:border-box;'/><br/>\
-<label style='display:inline-block;padding:0.6rem 1rem;background:rgba(22,33,62,0.6);border:1px solid rgba(56,189,248,0.2);border-radius:8px;color:#e0e0e0;font-size:0.9rem;cursor:pointer;transition:all 0.3s;margin-bottom:0.5rem;'>\
+<input type='password' id='impPass' placeholder='Passphrase (if encrypted)' style='width:100%;margin-bottom:0.4rem;background:#171A1F;border:1px solid rgba(255,255,255,0.10);border-radius:8px;color:#e0e0e0;padding:0.6rem;font-size:0.9rem;box-sizing:border-box;'/><br/>\
+<label style='display:inline-block;padding:0.6rem 1rem;background:#171A1F;border:1px solid rgba(255,255,255,0.10);border-radius:8px;color:#e0e0e0;font-size:0.9rem;cursor:pointer;transition:all 0.3s;margin-bottom:0.5rem;'>\
 <input type='file' id='cfgFile' accept='.json' style='display:none;'/>\
 <span id='cfgFileName'>Choose file...</span>\
 </label><br/>\
@@ -286,7 +290,7 @@ setTimeout(\"location.href = '/'\", 10000);\
 <div id='rebootScreen' style='display:none;text-align:center;padding:2rem 0;'>\
 <h2 style='color:#4caf50;margin-bottom:1rem;' id='rebootTitle'>Success</h2>\
 <p style='font-size:1.1rem;margin-bottom:0.5rem;' id='rebootMsg'>The device is rebooting...</p>\
-<p style='font-size:1.5rem;font-weight:bold;color:#38BDF8;' id='countdown'></p>\
+<p style='font-size:1.5rem;font-weight:bold;color:#3B82F6;' id='countdown'></p>\
 <p style='color:#888;font-size:0.9rem;'>Redirecting to home page...</p>\
 </div>\
 <script>\
@@ -325,7 +329,7 @@ st.textContent='Checking GitHub release...';\
 fetch('/api/ota-online-check').then(function(r){return r.json();}).then(function(d){\
 if(!d.ok){st.style.color='#EF4444';st.textContent=d.msg||'Check failed';return;}\
 inf.textContent='Current: '+d.current_version+' | Online: '+d.online_version+' ('+d.git_hash+')';\
-st.style.color=d.update_available?'#38BDF8':'#10B981';\
+st.style.color=d.update_available?'#3B82F6':'#10B981';\
 st.textContent=d.update_available?('Update available: '+d.online_version):('Up to date ('+d.current_version+')');\
 }).catch(function(){st.style.color='#EF4444';st.textContent='Check failed';});\
 }\

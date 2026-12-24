@@ -13,37 +13,41 @@
 <style>\
 * { box-sizing: border-box; margin: 0; padding: 0; }\
 body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; background: linear-gradient(135deg, #05070A 0%, #0E131B 100%); color: #e0e0e0; padding: 1rem; min-height: 100vh; line-height: 1.6; }\
-h1 { font-size: 1.5rem; font-weight: 600; color: #38BDF8; margin-bottom: 1rem; text-shadow: none; }\
-h2 { font-size: 1.15rem; font-weight: 500; color: #38BDF8; margin: 1.5rem 0 0.75rem 0; padding-bottom: 0.5rem; border-bottom: 1px solid rgba(56, 189, 248, 0.2); }\
+h1 { font-size: 1.5rem; font-weight: 600; color: #3B82F6; margin-bottom: 1rem; text-shadow: none; }\
+h2 { font-size: 1.15rem; font-weight: 500; color: #3B82F6; margin: 1.5rem 0 0.75rem 0; padding-bottom: 0.5rem; border-bottom: 1px solid rgba(255,255,255,0.10); }\
 #container { max-width: 500px; margin: 0 auto; padding: 1.5rem; background: rgba(14, 19, 27, 0.92); border-radius: 16px; box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4); backdrop-filter: blur(10px); }\
 table { width: 100%; border-collapse: collapse; }\
 td { padding: 0.5rem 0; vertical-align: top; }\
 td:first-child { color: #888; font-size: 0.9rem; padding-right: 0.75rem; width: 35%; text-align: right; }\
-input[type='text'], input[type='password'] { width: 100%; background: rgba(21, 28, 39, 0.72); border: 1px solid rgba(56, 189, 248, 0.2); border-radius: 8px; color: #e0e0e0; padding: 0.75rem; font-size: 0.95rem; }\
-input[type='text']:focus, input[type='password']:focus { outline: none; border-color: #38BDF8; box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.1); background: rgba(22, 33, 62, 0.8); }\
+input[type='text'], input[type='password'] { width: 100%; background: rgba(21, 28, 39, 0.72); border: 1px solid rgba(255,255,255,0.10); border-radius: 8px; color: #e0e0e0; padding: 0.75rem; font-size: 0.95rem; }\
+input[type='text']:focus, input[type='password']:focus { outline: none; border-color: #3B82F6; box-shadow: 0 0 0 3px rgba(59,130,246,0.12); background: rgba(22, 33, 62, 0.8); }\
 input::placeholder { color: #666; }\
 input[type='checkbox'] { -webkit-appearance: none; -moz-appearance: none; appearance: none; width: 18px; height: 18px; border: 2px solid rgba(56, 189, 248, 0.3); border-radius: 4px; background: rgba(21, 28, 39, 0.72); cursor: pointer; vertical-align: middle; position: relative; flex-shrink: 0; }\
-input[type='checkbox']:checked { background: #38BDF8; border-color: #38BDF8; }\
+input[type='checkbox']:checked { background: #3B82F6; border-color: #3B82F6; }\
 input[type='checkbox']:checked::after { content: ''; position: absolute; left: 4px; top: 1px; width: 6px; height: 10px; border: solid #05070A; border-width: 0 2px 2px 0; transform: rotate(45deg); }\
-input[type='checkbox']:focus { outline: none; border-color: #38BDF8; box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.1); }\
+input[type='checkbox']:focus { outline: none; border-color: #3B82F6; box-shadow: 0 0 0 3px rgba(59,130,246,0.12); }\
 .ok-button { border: none; border-radius: 8px; padding: 0.75rem 1.5rem; font-size: 0.95rem; font-weight: 600; cursor: pointer; width: 100%; margin-top: 0.5rem; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: #fff; box-shadow: 0 4px 15px rgba(102, 126, 234, 0.4); }\
 .nav-link { display: inline-block; padding: 0.6rem 1.5rem; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: #fff; border: none; border-radius: 8px; text-decoration: none; font-size: 0.9rem; font-weight: 600; margin-right: 0.5rem; }\
 @media (max-width: 600px) { body { padding: 0.5rem; } #container { padding: 1rem; } h1 { font-size: 1.25rem; } h2 { font-size: 1rem; } td:first-child { font-size: 0.8rem; width: 40%; } input[type='text'], input[type='password'] { font-size: 0.9rem; padding: 0.65rem; } .ok-button { font-size: 0.9rem; padding: 0.65rem 1.25rem; } }\
-\
-body{background:#05070A;background-image:radial-gradient(ellipse 80vh 45vh at 50vw 0vh,rgba(56,189,248,0.14),transparent);color:#F1F5F9;font-family:Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;font-variant-numeric:tabular-nums;}\
-h1{color:#F8FAFC;font-size:1.55rem;font-weight:700;letter-spacing:-0.025em;text-shadow:none;}\
-h2{color:#E2E8F0;font-weight:600;letter-spacing:-0.015em;}\
-#container,.card,.section{background:rgba(14,19,27,0.92);border:1px solid rgba(255,255,255,0.08);border-radius:16px;box-shadow:0 20px 48px rgba(0,0,0,0.48);backdrop-filter:blur(16px);}\
-.status-table,.info-box,.form-section,.rule-list,.table-wrap{background:rgba(21,28,39,0.72);border:1px solid rgba(255,255,255,0.07);border-radius:12px;}\
-.status-table td:first-child{color:#94A3B8;}\
-.status-table td{border-bottom:1px solid rgba(255,255,255,0.06);}\
-input[type=text],input[type=password],input[type=number],select,textarea{background:#090D13;color:#F1F5F9;border:1px solid rgba(255,255,255,0.10);border-radius:10px;padding:0.62rem 0.85rem;font-variant-numeric:tabular-nums;}\
-input:focus,select:focus,textarea:focus{outline:2px solid #38BDF8;outline-offset:1px;border-color:#38BDF8;}\
-button,input[type=submit],.btn,a.btn,a.button{background:#38BDF8;color:#05070A;font-weight:600;border:none;border-radius:9999px;box-shadow:none;letter-spacing:-0.01em;transition:background 140ms ease,transform 80ms ease;}\
-button:hover,input[type=submit]:hover,.btn:hover,a.btn:hover{background:#0EA5E9;transform:translateY(-1px);}\
-.btn-secondary,.secondary,a.nav-link{background:#151C27;color:#E2E8F0;border:1px solid rgba(255,255,255,0.12);border-radius:9999px;}\
-a{color:#38BDF8;text-decoration:none;}\
-a:hover{color:#7DD3FC;}\
+\\
+body{background:#08090A;background-image:none;color:#E6EAF0;font-family:Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;font-size:14px;line-height:1.5;font-variant-numeric:tabular-nums;}\
+h1{color:#E6EAF0;font-size:1.35rem;font-weight:600;letter-spacing:-0.02em;text-shadow:none;margin-bottom:0.35rem;}\
+h2{color:#E6EAF0;font-size:1.05rem;font-weight:600;letter-spacing:-0.01em;margin:1.25rem 0 0.65rem 0;}\
+h3{color:#9CA3AF;font-size:0.85rem;font-weight:600;}\
+#container,.card,.section{background:#101215;border:1px solid rgba(255,255,255,0.07);border-radius:10px;box-shadow:0 8px 28px rgba(0,0,0,0.4);backdrop-filter:none;}\
+.status-table,.info-box,.form-section,.rule-list,.table-wrap{background:#171A1F;border:1px solid rgba(255,255,255,0.06);border-radius:8px;}\
+.status-table td:first-child{color:#9CA3AF;font-weight:500;}\
+.status-table td{border-bottom:1px solid rgba(255,255,255,0.06);padding:0.6rem 0.5rem;}\
+input[type=text],input[type=password],input[type=number],select,textarea{background:#0C0E11;color:#E6EAF0;border:1px solid rgba(255,255,255,0.10);border-radius:6px;padding:0.55rem 0.75rem;min-height:40px;font-variant-numeric:tabular-nums;}\
+input:focus,select:focus,textarea:focus{outline:2px solid #3B82F6;outline-offset:1px;border-color:#3B82F6;box-shadow:none;}\
+button,input[type=submit],.ok-button,.btn,a.btn,a.button{background:#3B82F6;color:#FFFFFF;font-weight:500;border:1px solid #3B82F6;border-radius:6px;box-shadow:none;min-height:40px;padding:0.55rem 1rem;transition:background 120ms ease;}\
+button:hover,input[type=submit]:hover,.ok-button:hover,.btn:hover,a.btn:hover{background:#2563EB;border-color:#2563EB;transform:none;opacity:1;}\
+.red-button{background:rgba(239,68,68,0.14);color:#F87171;border:1px solid rgba(239,68,68,0.35);border-radius:6px;box-shadow:none;min-height:40px;}\
+.red-button:hover{background:rgba(239,68,68,0.24);}\
+.btn-secondary,.secondary,a.nav-link{background:#171A1F;color:#E6EAF0;border:1px solid rgba(255,255,255,0.12);border-radius:6px;}\
+.btn-secondary:hover,.secondary:hover,a.nav-link:hover{background:#1F242B;}\
+a{color:#60A5FA;text-decoration:none;}\
+a:hover{color:#93C5FD;}\
 </style>\
 <body>\
 <div id='container'>\
@@ -55,7 +59,7 @@ a:hover{color:#7DD3FC;}\
 var qs = window.location.search.substr(1);\
 if (qs.indexOf('ap_ssid=') !== -1 || (qs.indexOf('ssid=') !== -1 && qs.indexOf('password=') !== -1)) {\
 document.getElementById('container').style.display = 'none';\
-document.body.innerHTML ='<div id=\"container\"><h1>Getting Started</h1><p style=\"text-align:center; margin: 2rem 0; color: #38BDF8;\">Settings saved! Rebooting...</p></div>';\
+document.body.innerHTML ='<div id=\"container\"><h1>Getting Started</h1><p style=\"text-align:center; margin: 2rem 0; color: #3B82F6;\">Settings saved! Rebooting...</p></div>';\
 setTimeout(\"location.href = '/'\", 10000);\
 }\
 </script>"

@@ -1463,6 +1463,49 @@ static httpd_uri_t ota_online_updatep = {
     .handler   = ota_online_update_handler,
 };
 
+static esp_err_t status_api_handler(httpd_req_t *req)
+{
+    resync_connect_count();
+    const esp_app_desc_t *app_desc = esp_app_get_description();
+    int rssi = 0;
+#if !CONFIG_ETH_UPLINK
+    if (ap_connect) {
+        wifi_ap_record_t ap_info;
+        if (esp_wifi_sta_get_ap_info(&ap_info) == ESP_OK) {
+            rssi = ap_info.rssi;
+        }
+    }
+#endif
+    esp_ip4_addr_t ap_addr;
+    ap_addr.addr = my_ap_ip;
+    char ap_ip_str[20];
+    snprintf(ap_ip_str, sizeof(ap_ip_str), IPSTR, IP2STR(&ap_addr));
+
+    cJSON *root = cJSON_CreateObject();
+    cJSON_AddBoolToObject(root, "ok", true);
+    cJSON_AddStringToObject(root, "version", app_desc->version);
+    cJSON_AddNumberToObject(root, "uptime_s", (double)get_uptime_seconds());
+    cJSON_AddBoolToObject(root, "uplink_connected", ap_connect);
+    cJSON_AddNumberToObject(root, "rssi", rssi);
+    cJSON_AddNumberToObject(root, "clients", connect_count);
+    cJSON_AddNumberToObject(root, "free_heap", (double)esp_get_free_heap_size());
+    cJSON_AddStringToObject(root, "ap_ip", ap_ip_str);
+    char *json = cJSON_PrintUnformatted(root);
+    cJSON_Delete(root);
+
+    httpd_resp_set_type(req, "application/json");
+    httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+    httpd_resp_send(req, json ? json : "{\"ok\":false}", HTTPD_RESP_USE_STRLEN);
+    free(json);
+    return ESP_OK;
+}
+
+static httpd_uri_t status_apig = {
+    .uri       = "/api/status",
+    .method    = HTTP_GET,
+    .handler   = status_api_handler,
+};
+
 esp_err_t http_404_error_handler(httpd_req_t *req, httpd_err_code_t err)
 {
     httpd_resp_send_err(req, HTTPD_404_NOT_FOUND, "Page not found");
@@ -4163,6 +4206,7 @@ httpd_handle_t start_webserver(uint16_t port)
         httpd_register_uri_handler(server, &ota_uploadp);
         httpd_register_uri_handler(server, &ota_online_checkg);
         httpd_register_uri_handler(server, &ota_online_updatep);
+        httpd_register_uri_handler(server, &status_apig);
 
 #if CONFIG_ETH_UPLINK
         // In ETH mode, start captive portal if router appears unconfigured

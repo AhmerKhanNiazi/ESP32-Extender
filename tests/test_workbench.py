@@ -8,7 +8,7 @@ if BASE_DIR not in sys.path:
 
 from fastapi.testclient import TestClient
 
-from configure_wifi import quote_arg, redact_output, validate_ap_password
+from configure_wifi import parse_serial_telemetry, quote_arg, redact_output, validate_ap_password
 from ota_manager import (
     MAX_FW_BYTES,
     get_local_firmware_info,
@@ -70,6 +70,25 @@ class TestHelpersAndSecurity(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_repo_ref("owner/repo", "../main")
 
+    def test_parse_serial_telemetry(self):
+        raw_st = (
+            "Uptime: 00:05:12 (since 2026-12-24)\n"
+            "Uplink AP: connected (ch 2, -49 dBm)\n"
+            "Uplink IP: 192.168.1.116\n"
+            "Connected clients: 2\n"
+            "Free heap: 138164 bytes\n"
+        )
+        raw_cfg = "I (10) cmd_router: ap_ssid TeamESP 32\n  IP Address: 192.168.4.1\n"
+        raw_ota = "Firmware version: 2.6.0-8183b69\n"
+        t = parse_serial_telemetry(raw_st, raw_cfg, raw_ota)
+        self.assertTrue(t["uplink_connected"])
+        self.assertEqual(t["rssi"], -49)
+        self.assertEqual(t["uplink_ip"], "192.168.1.116")
+        self.assertEqual(t["clients"], 2)
+        self.assertEqual(t["free_heap"], 138164)
+        self.assertEqual(t["ap_ssid"], "TeamESP 32")
+        self.assertEqual(t["version"], "2.6.0-8183b69")
+
     def test_local_firmware_info_valid(self):
         info = get_local_firmware_info()
         self.assertTrue(info["exists"])
@@ -85,9 +104,16 @@ class TestWorkbenchApi(unittest.TestCase):
     def test_ui_serves_offline_html(self):
         resp = self.client.get("/")
         self.assertEqual(resp.status_code, 200)
-        self.assertIn("ESP32 Extender — Command Center", resp.text)
+        self.assertIn("ESP32 Extender Workbench", resp.text)
         self.assertNotIn("https://cdn.", resp.text)
         self.assertNotIn("fonts.googleapis.com", resp.text)
+
+    def test_live_endpoint_returns_structured_json(self):
+        resp = self.client.get("/api/live", params={"host": "192.168.4.1"})
+        self.assertEqual(resp.status_code, 200)
+        body = resp.json()
+        self.assertTrue(body["ok"])
+        self.assertIn(body["source"], ("wifi", "usb", "wifi-legacy", "offline"))
 
     def test_health_endpoint(self):
         resp = self.client.get("/api/health")

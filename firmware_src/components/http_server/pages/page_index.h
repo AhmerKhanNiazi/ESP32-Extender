@@ -34,7 +34,7 @@ line-height: 1.6;\
 h1 {\
 font-size: 1.75rem;\
 font-weight: 600;\
-color: #38BDF8;\
+color: #3B82F6;\
 margin-bottom: 0.5rem;\
 text-align: center;\
 text-shadow: none;\
@@ -43,7 +43,7 @@ text-shadow: none;\
 h2 {\
 font-size: 1.25rem;\
 font-weight: 500;\
-color: #38BDF8;\
+color: #3B82F6;\
 margin: 1.5rem 0 1rem 0;\
 }\
 \
@@ -62,7 +62,7 @@ background: rgba(21, 28, 39, 0.72);\
 border-radius: 12px;\
 padding: 1rem;\
 margin: 1rem 0;\
-border: 1px solid rgba(56, 189, 248, 0.1);\
+border: 1px solid rgba(59,130,246,0.12);\
 }\
 \
 .status-table table {\
@@ -160,21 +160,25 @@ width: 50%;\
 font-size: 0.8rem;\
 }\
 }\
-\
-body{background:#05070A;background-image:radial-gradient(ellipse 80vh 45vh at 50vw 0vh,rgba(56,189,248,0.14),transparent);color:#F1F5F9;font-family:Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;font-variant-numeric:tabular-nums;}\
-h1{color:#F8FAFC;font-size:1.55rem;font-weight:700;letter-spacing:-0.025em;text-shadow:none;}\
-h2{color:#E2E8F0;font-weight:600;letter-spacing:-0.015em;}\
-#container,.card,.section{background:rgba(14,19,27,0.92);border:1px solid rgba(255,255,255,0.08);border-radius:16px;box-shadow:0 20px 48px rgba(0,0,0,0.48);backdrop-filter:blur(16px);}\
-.status-table,.info-box,.form-section,.rule-list,.table-wrap{background:rgba(21,28,39,0.72);border:1px solid rgba(255,255,255,0.07);border-radius:12px;}\
-.status-table td:first-child{color:#94A3B8;}\
-.status-table td{border-bottom:1px solid rgba(255,255,255,0.06);}\
-input[type=text],input[type=password],input[type=number],select,textarea{background:#090D13;color:#F1F5F9;border:1px solid rgba(255,255,255,0.10);border-radius:10px;padding:0.62rem 0.85rem;font-variant-numeric:tabular-nums;}\
-input:focus,select:focus,textarea:focus{outline:2px solid #38BDF8;outline-offset:1px;border-color:#38BDF8;}\
-button,input[type=submit],.btn,a.btn,a.button{background:#38BDF8;color:#05070A;font-weight:600;border:none;border-radius:9999px;box-shadow:none;letter-spacing:-0.01em;transition:background 140ms ease,transform 80ms ease;}\
-button:hover,input[type=submit]:hover,.btn:hover,a.btn:hover{background:#0EA5E9;transform:translateY(-1px);}\
-.btn-secondary,.secondary,a.nav-link{background:#151C27;color:#E2E8F0;border:1px solid rgba(255,255,255,0.12);border-radius:9999px;}\
-a{color:#38BDF8;text-decoration:none;}\
-a:hover{color:#7DD3FC;}\
+\\
+body{background:#08090A;background-image:none;color:#E6EAF0;font-family:Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;font-size:14px;line-height:1.5;font-variant-numeric:tabular-nums;}\
+h1{color:#E6EAF0;font-size:1.35rem;font-weight:600;letter-spacing:-0.02em;text-shadow:none;margin-bottom:0.35rem;}\
+h2{color:#E6EAF0;font-size:1.05rem;font-weight:600;letter-spacing:-0.01em;margin:1.25rem 0 0.65rem 0;}\
+h3{color:#9CA3AF;font-size:0.85rem;font-weight:600;}\
+#container,.card,.section{background:#101215;border:1px solid rgba(255,255,255,0.07);border-radius:10px;box-shadow:0 8px 28px rgba(0,0,0,0.4);backdrop-filter:none;}\
+.status-table,.info-box,.form-section,.rule-list,.table-wrap{background:#171A1F;border:1px solid rgba(255,255,255,0.06);border-radius:8px;}\
+.status-table td:first-child{color:#9CA3AF;font-weight:500;}\
+.status-table td{border-bottom:1px solid rgba(255,255,255,0.06);padding:0.6rem 0.5rem;}\
+input[type=text],input[type=password],input[type=number],select,textarea{background:#0C0E11;color:#E6EAF0;border:1px solid rgba(255,255,255,0.10);border-radius:6px;padding:0.55rem 0.75rem;min-height:40px;font-variant-numeric:tabular-nums;}\
+input:focus,select:focus,textarea:focus{outline:2px solid #3B82F6;outline-offset:1px;border-color:#3B82F6;box-shadow:none;}\
+button,input[type=submit],.ok-button,.btn,a.btn,a.button{background:#3B82F6;color:#FFFFFF;font-weight:500;border:1px solid #3B82F6;border-radius:6px;box-shadow:none;min-height:40px;padding:0.55rem 1rem;transition:background 120ms ease;}\
+button:hover,input[type=submit]:hover,.ok-button:hover,.btn:hover,a.btn:hover{background:#2563EB;border-color:#2563EB;transform:none;opacity:1;}\
+.red-button{background:rgba(239,68,68,0.14);color:#F87171;border:1px solid rgba(239,68,68,0.35);border-radius:6px;box-shadow:none;min-height:40px;}\
+.red-button:hover{background:rgba(239,68,68,0.24);}\
+.btn-secondary,.secondary,a.nav-link{background:#171A1F;color:#E6EAF0;border:1px solid rgba(255,255,255,0.12);border-radius:6px;}\
+.btn-secondary:hover,.secondary:hover,a.nav-link:hover{background:#1F242B;}\
+a{color:#60A5FA;text-decoration:none;}\
+a:hover{color:#93C5FD;}\
 </style>\
 <body>\
 <div id='container'>\
@@ -221,7 +225,7 @@ a:hover{color:#7DD3FC;}\
 <div style='margin-top: 2rem; padding-top: 1rem; border-top: 1px solid rgba(255, 255, 255, 0.1); text-align: center;'>\
 <span style='color: #666; font-size: 0.75rem; font-family: monospace;'>v%s | Build: %s %s | ESP-IDF: "\
 IDF_VER\
-" | <a href='https://github.com/martin-ger/esp32_nat_router' target='_blank' rel='noopener' style='color: #38BDF8; text-decoration: none;'>Source</a></span>\
+" | <a href='https://github.com/martin-ger/esp32_nat_router' target='_blank' rel='noopener' style='color: #3B82F6; text-decoration: none;'>Source</a></span>\
 </div>\
 </div>\
 </body>\

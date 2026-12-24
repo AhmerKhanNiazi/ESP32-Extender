@@ -117,7 +117,7 @@ async def safe_exception_handler(request: Request, exc: Exception):
         return JSONResponse(status_code=exc.status_code, content={"ok": False, "error": str(exc.detail)})
     return JSONResponse(
         status_code=500,
-        content={"ok": False, "error": "Operation fail hua. Device connection aur inputs check karein."},
+        content={"ok": False, "error": "Operation failed. Check device connection and input values."},
     )
 
 
@@ -168,7 +168,7 @@ class ConfigureRequest(BaseModel):
             return "none"
         if clean.isdigit() and 0 <= int(clean) <= 48:
             return clean
-        raise ValueError("LED GPIO 0-48 ya 'none' hona chahiye.")
+        raise ValueError("LED GPIO must be 0-48 or 'none'.")
 
 
 class FlashRequest(BaseModel):
@@ -215,13 +215,61 @@ def api_ports():
     }
 
 
+@app.get("/api/live")
+def api_live(host: str = Query(default="192.168.4.1"), port: Optional[str] = Query(default=None)):
+    # 1. Try Wi-Fi first (/api/status)
+    probe = probe_esp32_web(host)
+    if probe.get("reachable") and probe.get("telemetry"):
+        return {"ok": True, "source": "wifi", "host": probe["host"], "telemetry": probe["telemetry"]}
+
+    # 2. Fallback to live non-resetting USB serial telemetry
+    usb_port = port or find_esp32_port()
+    if usb_port:
+        try:
+            st = read_device_status(usb_port)
+            return {
+                "ok": True,
+                "source": "usb",
+                "port": usb_port,
+                "host": probe["host"],
+                "reachable_wifi": bool(probe.get("reachable")),
+                "telemetry": st.get("telemetry", {}),
+            }
+        except RuntimeError as exc:
+            return {
+                "ok": True,
+                "source": "offline",
+                "port": usb_port,
+                "host": probe["host"],
+                "reachable_wifi": bool(probe.get("reachable")),
+                "error": str(exc),
+                "telemetry": None,
+            }
+
+    if probe.get("reachable"):
+        return {
+            "ok": True,
+            "source": "wifi-legacy",
+            "host": probe["host"],
+            "telemetry": {"ap_ip": probe["host"]},
+        }
+
+    return {
+        "ok": True,
+        "source": "offline",
+        "host": probe["host"],
+        "reachable_wifi": False,
+        "telemetry": None,
+    }
+
+
 @app.post("/api/serial/status")
 def api_serial_status(req: SerialPortRequest):
     port = req.port or find_esp32_port()
     if not port:
         return JSONResponse(
             status_code=400,
-            content={"ok": False, "error": "Koi ESP32 COM port nahi mila. USB cable aur driver check karein."},
+            content={"ok": False, "error": "No ESP32 COM port detected. Check USB cable and driver."},
         )
     data = read_device_status(port)
     return {"ok": True, **data}
@@ -233,7 +281,7 @@ def api_serial_configure(req: ConfigureRequest):
     if not port:
         return JSONResponse(
             status_code=400,
-            content={"ok": False, "error": "Koi ESP32 COM port nahi mila. USB cable aur driver check karein."},
+            content={"ok": False, "error": "No ESP32 COM port detected. Check USB cable and driver."},
         )
     logs = configure_device(
         port=port,
@@ -263,7 +311,7 @@ def api_serial_flash(req: FlashRequest):
     if not port:
         return JSONResponse(
             status_code=400,
-            content={"ok": False, "error": "Koi ESP32 COM port nahi mila. USB cable aur driver check karein."},
+            content={"ok": False, "error": "No ESP32 COM port detected. Check USB cable and driver."},
         )
     buf = io.StringIO()
     with contextlib.redirect_stdout(buf):

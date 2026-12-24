@@ -97,8 +97,54 @@ def send_cli(ser: serial.Serial, cmd: str, wait_s: float = 1.5) -> str:
 
 def validate_ap_password(ap_pass: str) -> str:
     if len(ap_pass) < 8:
-        raise ValueError("Extender AP password kam az kam 8 characters ka hona chahiye (WPA2 requirement).")
+        raise ValueError("Extender AP password must be at least 8 characters (WPA2/WPA3 requirement).")
     return ap_pass
+
+
+def parse_serial_telemetry(raw_status: str, raw_config: str = "", raw_ota: str = "") -> dict:
+    info = {
+        "uplink_connected": False,
+        "rssi": 0,
+        "uplink_ip": "",
+        "clients": 0,
+        "free_heap": 0,
+        "uptime": "",
+        "ap_ssid": "",
+        "ap_ip": "192.168.4.1",
+        "version": "",
+    }
+    for line in (raw_status or "").splitlines():
+        s = line.strip()
+        if s.startswith("Uplink AP:"):
+            info["uplink_connected"] = "connected" in s.lower() and "not connected" not in s.lower()
+            m = re.search(r"(-?\d+)\s*dBm", s)
+            if m:
+                info["rssi"] = int(m.group(1))
+        elif s.startswith("Uplink IP:"):
+            ip = s.split(":", 1)[1].strip()
+            if ip.lower() != "none":
+                info["uplink_ip"] = ip
+        elif s.startswith("Connected clients:"):
+            m = re.search(r"(\d+)", s)
+            if m:
+                info["clients"] = int(m.group(1))
+        elif s.startswith("Free heap:"):
+            m = re.search(r"(\d+)", s)
+            if m:
+                info["free_heap"] = int(m.group(1))
+        elif s.startswith("Uptime:"):
+            info["uptime"] = s.split(":", 1)[1].strip().split(" ")[0]
+    for line in (raw_config or "").splitlines():
+        s = line.strip()
+        if "ap_ssid " in s:
+            info["ap_ssid"] = s.split("ap_ssid ", 1)[1].strip()
+        elif s.startswith("IP Address:"):
+            info["ap_ip"] = s.split(":", 1)[1].strip()
+    for line in (raw_ota or "").splitlines():
+        s = line.strip()
+        if s.startswith("Firmware version:"):
+            info["version"] = s.split(":", 1)[1].strip()
+    return info
 
 
 def read_device_status(port: str) -> dict:
@@ -113,22 +159,24 @@ def read_device_status(port: str) -> dict:
         try:
             if not wait_for_prompt(ser, timeout=10.0):
                 raise RuntimeError(
-                    "ESP32 prompt (esp32>) nahi mila. Check karein ke esp32_nat_router firmware flash hai aur koi aur app COM port use nahi kar rahi."
+                    "ESP32 CLI prompt (esp32>) not detected. Verify firmware is flashed and close any other serial monitor."
                 )
             raw_status = redact_output(send_cli(ser, "show status", wait_s=2.0))
             raw_config = redact_output(send_cli(ser, "show config", wait_s=2.0))
             raw_ota = redact_output(send_cli(ser, "show ota", wait_s=2.0))
+            telemetry = parse_serial_telemetry(raw_status, raw_config, raw_ota)
             return {
                 "port": port,
                 "raw_status": raw_status,
                 "raw_config": raw_config,
                 "raw_ota": raw_ota,
+                "telemetry": telemetry,
             }
         finally:
             ser.close()
     except serial.SerialException:
         raise RuntimeError(
-            f"COM port {port} open nahi ho saka. USB cable, CP210x/CH340 driver check karein aur serial monitor band karein."
+            f"Unable to open {port}. Check USB cable, CP210x/CH340 driver, and ensure no other app holds the port."
         )
 
 
@@ -157,7 +205,7 @@ def configure_device(
     if web_bind not in VALID_WEB_BIND:
         raise ValueError(f"Invalid web_bind '{web_bind}'. Use one of: {', '.join(VALID_WEB_BIND)}.")
     if watchdog_s < 0 or watchdog_s > 65535:
-        raise ValueError("Watchdog timeout 0 se 65535 seconds ke darmiyan hona chahiye.")
+        raise ValueError("Watchdog timeout must be between 0 and 65535 seconds.")
 
     sanitize_cli_value(sta_ssid, "sta_ssid")
     sanitize_cli_value(sta_pass, "sta_pass")
@@ -221,7 +269,7 @@ def configure_device(
         with serial.Serial(port, 115200, timeout=0.5) as ser:
             if not wait_for_prompt(ser, timeout=12.0):
                 raise RuntimeError(
-                    "ESP32 prompt (esp32>) nahi mila. Check karein ke esp32_nat_router firmware flash hai aur koi aur app COM port use nahi kar rahi."
+                    "ESP32 CLI prompt (esp32>) not detected. Verify firmware is flashed and close any other serial monitor."
                 )
 
             for raw_cmd, safe_label in commands:
@@ -245,7 +293,7 @@ def configure_device(
                     emit(redact_output(boot_out, secrets))
     except serial.SerialException:
         raise RuntimeError(
-            f"COM port {port} open nahi ho saka. USB cable, CP210x/CH340 driver check karein aur serial monitor band karein."
+            f"Unable to open {port}. Check USB cable, CP210x/CH340 driver, and ensure no other app holds the port."
         )
     return "\n".join(logs)
 
@@ -321,7 +369,7 @@ def parse_args(argv=None):
 def prompt_credentials(sta_ssid=None, ap_ssid=None):
     sta_ssid = (sta_ssid or input("Main Wi-Fi SSID: ")).strip()
     if not sta_ssid:
-        raise ValueError("Main Wi-Fi SSID khaali nahi ho sakta.")
+        raise ValueError("Main Wi-Fi SSID cannot be empty.")
     sta_pass = getpass.getpass("Main Wi-Fi Password (hidden): ")
     ap_ssid = (ap_ssid or input("Extender AP SSID [ESP32 Extender]: ")).strip() or "ESP32 Extender"
     ap_pass = validate_ap_password(getpass.getpass("Extender AP Password (hidden, min 8 chars): "))
@@ -334,8 +382,7 @@ def main():
     try:
         port = args.port or find_esp32_port()
         if not port:
-            print("ERROR: Koi ESP32 COM port nahi mila!")
-            print("Check karein ke Silicon Labs CP210x / CH340 driver install hai aur ESP32 USB se connected hai.")
+            print("ERROR: No ESP32 COM port detected. Check USB cable and CP210x/CH340 driver.")
             sys.exit(1)
 
         sta_ssid, sta_pass, ap_ssid, ap_pass, web_pass = prompt_credentials(args.sta_ssid, args.ap_ssid)
