@@ -4,3 +4,11 @@ __pycache__/
 driver/
 _tmp/
 *.zip
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.log
+*.local.json
+secrets.*
