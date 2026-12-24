@@ -1979,7 +1979,7 @@ static esp_err_t index_get_handler(httpd_req_t *req)
     /* Footer */
     {
         const esp_app_desc_t *app_desc = esp_app_get_description();
-        char footer[1024];
+        char footer[1536];
         snprintf(footer, sizeof(footer), INDEX_CHUNK_TAIL,
                  app_desc ? app_desc->version : "unknown",
                  app_desc ? app_desc->date : "",
