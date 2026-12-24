@@ -1918,12 +1918,12 @@ static esp_err_t index_get_handler(httpd_req_t *req)
     if (login_message[0] != '\0') {
         const char* msg_style;
         if (strstr(login_message, "ERROR") != NULL) {
-            msg_style = "background: #ffebee; color: #c62828; border: 2px solid #ef5350";
+            msg_style = "background: rgba(239,68,68,0.12); color: #F87171; border: 1px solid rgba(239,68,68,0.35)";
         } else {
-            msg_style = "background: #e8f5e9; color: #2e7d32; border: 2px solid #66bb6a";
+            msg_style = "background: rgba(34,197,94,0.12); color: #4ADE80; border: 1px solid rgba(34,197,94,0.35)";
         }
         snprintf(row, sizeof(row),
-                 "<div style='margin-top: 1.5rem; padding: 1rem; %s; border-radius: 8px; font-size: 0.95rem;'>%s</div>",
+                 "<div style='margin-top: 16px; padding: 12px 16px; %s; border-radius: 8px; font-size: 13.5px;'>%s</div>",
                  msg_style, login_message);
         SEND_CHUNK(req, row, HTTPD_RESP_USE_STRLEN);
     }
@@ -1931,47 +1931,47 @@ static esp_err_t index_get_handler(httpd_req_t *req)
     /* Show warning if no password protection */
     if (!password_protection_enabled) {
         SEND_CHUNK(req,
-            "<div style='margin-top: 1.5rem; padding: 1rem; background: #fff3cd; border: 2px solid #ffa726; border-radius: 8px;'>"
-            "<strong style='color: #f57c00;'>⚠ No Password Protection</strong>"
-            "<p style='margin-top: 0.5rem; color: #666; font-size: 0.9rem;'>Anyone on this network can access router settings. Set a password below.</p>"
+            "<div style='margin-top: 16px; padding: 16px; background: rgba(245,158,11,0.10); border: 1px solid rgba(245,158,11,0.30); border-radius: 8px;'>"
+            "<strong style='color: #FBBF24; font-size: 13.5px;'>No Admin Password Set</strong>"
+            "<p style='margin-top: 6px; color: #94A3B8; font-size: 13px;'>Anyone on this network can access router settings. Set an admin password below.</p>"
             "</div>", HTTPD_RESP_USE_STRLEN);
     }
 
     /* Show login form if password is set and not authenticated */
     if (password_protection_enabled && !authenticated) {
         SEND_CHUNK(req,
-            "<div style='margin-top: 1.5rem; padding: 1.5rem; background: rgba(22, 33, 62, 0.6); border: 1px solid rgba(0, 217, 255, 0.2); border-radius: 12px;'>"
-            "<h2 style='margin-top: 0; margin-bottom: 1rem; color: #00d9ff; font-size: 1.1rem;'>🔒 Login Required</h2>"
+            "<div style='margin-top: 24px; padding: 20px; background: #18181B; border: 1px solid rgba(255,255,255,0.10); border-radius: 12px;'>"
+            "<h2 style='margin: 0 0 12px 0; color: #FAFAFA; font-size: 15px; font-weight: 600;'>Admin Login</h2>"
             "<form action='/' method='POST'>"
             /* Hidden username field gives iOS/Safari and password managers an account
              * to associate the saved password with, so AutoFill works on this
              * password-only login instead of demanding a username. */
             "<input type='text' name='username' value='admin' autocomplete='username' style='display:none' aria-hidden='true' tabindex='-1'/>"
-            "<input type='password' name='login_password' placeholder='Enter password' autocomplete='current-password' style='width: 100%; padding: 0.75rem; margin-bottom: 0.75rem; background: rgba(255,255,255,0.1); border: 1px solid rgba(0,217,255,0.3); border-radius: 8px; color: #e0e0e0; font-size: 1rem;'/>"
-            "<input type='submit' value='Login' style='width: 100%; padding: 0.75rem; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: #fff; border: none; border-radius: 8px; font-size: 1rem; font-weight: 600; cursor: pointer;'/>"
+            "<input type='password' name='login_password' placeholder='Enter admin password' autocomplete='current-password' style='width: 100%; min-height: 40px; padding: 8px 12px; margin-bottom: 12px; background: #0D0D10; border: 1px solid rgba(255,255,255,0.10); border-radius: 8px; color: #FAFAFA; font-size: 14px;'/>"
+            "<input type='submit' value='Sign In' style='width: 100%; min-height: 40px; padding: 8px 16px; background: #FAFAFA; color: #09090B; border: 1px solid #FAFAFA; border-radius: 8px; font-size: 14px; font-weight: 600; cursor: pointer;'/>"
             "</form>"
             "</div>", HTTPD_RESP_USE_STRLEN);
     }
 
     /* Show password management form if authenticated or no password set */
     if (authenticated || !password_protection_enabled) {
-        const char* form_title = password_protection_enabled ? "Change Password" : "Set Password";
+        const char* form_title = password_protection_enabled ? "Change Admin Password" : "Set Admin Password";
         SEND_CHUNK(req,
-            "<div style='margin-top: 1.5rem; padding: 1.5rem; background: rgba(22, 33, 62, 0.6); border: 1px solid rgba(0, 217, 255, 0.2); border-radius: 12px;'>"
-            "<h2 style='margin-top: 0; margin-bottom: 1rem; color: #00d9ff; font-size: 1.1rem;'>🔑 ", HTTPD_RESP_USE_STRLEN);
+            "<div style='margin-top: 24px; padding: 20px; background: #18181B; border: 1px solid rgba(255,255,255,0.10); border-radius: 12px;'>"
+            "<h2 style='margin: 0 0 12px 0; color: #FAFAFA; font-size: 15px; font-weight: 600;'>", HTTPD_RESP_USE_STRLEN);
         SEND_CHUNK(req, form_title, HTTPD_RESP_USE_STRLEN);
         SEND_CHUNK(req,
             "</h2>"
             /* POST keeps the new password out of the URL and makes the Origin-header
              * CSRF check effective (browsers send Origin on POST but not GET). */
             "<form action='/' method='POST'>"
-            "<input type='password' name='new_password' placeholder='New password (empty to disable)' autocomplete='new-password' style='width: 100%; padding: 0.75rem; margin-bottom: 0.75rem; background: rgba(255,255,255,0.1); border: 1px solid rgba(0,217,255,0.3); border-radius: 8px; color: #e0e0e0; font-size: 1rem;'/>"
-            "<input type='password' name='confirm_password' placeholder='Confirm password' autocomplete='new-password' style='width: 100%; padding: 0.75rem; margin-bottom: 0.75rem; background: rgba(255,255,255,0.1); border: 1px solid rgba(0,217,255,0.3); border-radius: 8px; color: #e0e0e0; font-size: 1rem;'/>"
+            "<input type='password' name='new_password' placeholder='New password (empty to disable)' autocomplete='new-password' style='width: 100%; min-height: 40px; padding: 8px 12px; margin-bottom: 12px; background: #0D0D10; border: 1px solid rgba(255,255,255,0.10); border-radius: 8px; color: #FAFAFA; font-size: 14px;'/>"
+            "<input type='password' name='confirm_password' placeholder='Confirm password' autocomplete='new-password' style='width: 100%; min-height: 40px; padding: 8px 12px; margin-bottom: 12px; background: #0D0D10; border: 1px solid rgba(255,255,255,0.10); border-radius: 8px; color: #FAFAFA; font-size: 14px;'/>"
             "<input type='submit' value='", HTTPD_RESP_USE_STRLEN);
         SEND_CHUNK(req, form_title, HTTPD_RESP_USE_STRLEN);
         SEND_CHUNK(req,
-            "' style='width: 100%; padding: 0.75rem; background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%); color: #fff; border: none; border-radius: 8px; font-size: 1rem; font-weight: 600; cursor: pointer;'/>"
-            "<p style='margin-top: 0.75rem; color: #888; font-size: 0.85rem;'>Leave empty to disable password protection.</p>"
+            "' style='width: 100%; min-height: 40px; padding: 8px 16px; background: #18181B; color: #FAFAFA; border: 1px solid rgba(255,255,255,0.14); border-radius: 8px; font-size: 14px; font-weight: 600; cursor: pointer;'/>"
+            "<p style='margin-top: 10px; color: #64748B; font-size: 12.5px;'>Leave empty to disable password protection.</p>"
             "</form>"
             "</div>", HTTPD_RESP_USE_STRLEN);
     }

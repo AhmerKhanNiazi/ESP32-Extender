@@ -77,7 +77,8 @@
   }
 
   /* 8pt Layout Shell */
-  .app { display: grid; grid-template-columns: 248px 1fr; min-height: 100vh; }
+  #rfBg { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 0; opacity: 0.35; }
+  .app { position: relative; z-index: 1; display: grid; grid-template-columns: 248px 1fr; min-height: 100vh; }
   .sidebar {
     background: var(--bg-panel); border-right: 1px solid var(--border);
     padding: 24px 16px; display: flex; flex-direction: column; gap: 24px;
@@ -326,6 +327,7 @@
 </style>
 </head>
 <body>
+<canvas id="rfBg" aria-hidden="true"></canvas>
 <div class="app">
   <aside class="sidebar" aria-label="Sidebar navigation">
     <div class="brand">
@@ -765,8 +767,10 @@
     document.querySelectorAll(".nav-btn").forEach((b) => b.classList.toggle("active", b.dataset.view === name));
     document.querySelectorAll(".view").forEach((v) => v.classList.toggle("active", v.id === "view-" + name));
     $("pageTitle").textContent = TITLES[name] || "Workbench";
+    try { localStorage.setItem("wb_view", name); } catch {}
   }
   document.querySelectorAll(".nav-btn").forEach((b) => b.addEventListener("click", () => showView(b.dataset.view)));
+  try { const sv = localStorage.getItem("wb_view"); if (sv && $("view-" + sv)) showView(sv); } catch {}
 
   document.querySelectorAll("[data-auth]").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -822,7 +826,13 @@
     if (fn) fn();
   });
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && $("confirmModal").classList.contains("open")) closeConfirm();
+    if (!$("confirmModal").classList.contains("open")) return;
+    if (e.key === "Escape") { closeConfirm(); return; }
+    if (e.key === "Tab") {
+      const a = $("confirmCancel"), b = $("confirmOk");
+      if (e.shiftKey && document.activeElement === a) { e.preventDefault(); b.focus(); }
+      else if (!e.shiftKey && document.activeElement === b) { e.preventDefault(); a.focus(); }
+    }
   });
 
   async function withBusy(btn, busyText, fn, opStages) {
@@ -1164,6 +1174,42 @@
 
   refreshHealth();
   state.liveTimer = setInterval(pollLive, 5000);
+
+  if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    const rf = document.getElementById("rfBg");
+    if (rf && rf.getContext) {
+      const ctx = rf.getContext("2d");
+      let w = 0, h = 0, t = 0;
+      const resizeRf = () => { w = rf.width = window.innerWidth; h = rf.height = window.innerHeight; };
+      resizeRf();
+      window.addEventListener("resize", resizeRf);
+      const drawRf = () => {
+        t += 0.012;
+        ctx.clearRect(0, 0, w, h);
+        const dark = document.documentElement.getAttribute("data-theme") !== "light";
+        const rgb = dark ? "255,255,255" : "15,23,42";
+        const cx = w * 0.62, cy = h * 0.36;
+        for (let i = 0; i < 6; i++) {
+          const r = (t * 34 + i * 62) % 372;
+          const al = Math.max(0, (dark ? 0.18 : 0.09) * (1 - r / 372));
+          ctx.beginPath();
+          ctx.ellipse(cx, cy, r * 1.4, r * 0.52, -0.15, 0, Math.PI * 2);
+          ctx.strokeStyle = `rgba(${rgb},${al.toFixed(3)})`;
+          ctx.lineWidth = 1;
+          ctx.stroke();
+        }
+        for (let j = 0; j < 10; j++) {
+          const a = t * 0.3 + j * 0.628;
+          ctx.beginPath();
+          ctx.arc(cx + Math.cos(a) * (130 + j * 14) * 1.25, cy + Math.sin(a) * (46 + j * 6), 1.6, 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(${rgb},${dark ? "0.20" : "0.10"})`;
+          ctx.fill();
+        }
+        requestAnimationFrame(drawRf);
+      };
+      drawRf();
+    }
+  }
 })();
 </script>
 </body>

@@ -24,14 +24,14 @@ jobs:
       - name: Mark workspace safe for git
         run: git config --global --add safe.directory '*'
 
-      - name: Build ESP32 NAT Router (2.6.0-starlink)
+      - name: Build ESP32 Extender Firmware
         shell: bash
         working-directory: firmware_src
         run: |
           source /opt/esp/idf/export.sh
-          SHORT_HASH=$(git rev-parse --short HEAD)
+          BASE_VER=$(cat VERSION | tr -d '[:space:]')
           idf.py set-target esp32
-          idf.py -DPROJECT_VER="2.6.0-${SHORT_HASH}" build
+          idf.py -DPROJECT_VER="${BASE_VER}" build
 
       - name: Package OTA binary and SHA-256 metadata
         run: |
@@ -39,12 +39,13 @@ jobs:
           cp firmware_src/build/esp32_nat_router.bin dist/esp32_nat_router.bin
           SHA=$(sha256sum dist/esp32_nat_router.bin | awk '{print $1}')
           SHORT_HASH=$(git rev-parse --short HEAD)
+          BASE_VER=$(cat firmware_src/VERSION | tr -d '[:space:]')
           BUILD_TIME=$(date -u +"%Y-%m-%d %H:%M:%S UTC")
           {
             echo "ESP32 NAT Router Build Information"
             echo "================================="
             echo "Target: ESP32 (Original) (esp32)"
-            echo "Version: 2.6.0-${SHORT_HASH}"
+            echo "Version: ${BASE_VER}"
             echo "Build Time: ${BUILD_TIME}"
             echo "Git Hash: ${SHORT_HASH}"
             echo "SHA256: ${SHA}"
@@ -57,9 +58,9 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest-ota
-          name: "ESP32 Extender OTA (2.6.0-starlink)"
+          name: "ESP32 Extender OTA (v2.6.1)"
           body: |
-            Automated ESP-IDF v5.5.4 build with the redesigned **UniFi / Starlink dark-glass Web UI**.
+            Automated ESP-IDF v5.5.4 build with Minimal Black & White Desktop+Mobile UI, 3D Wireless Backdrop, and SHA-256 verified OTA.
             Verify SHA-256 from `SHA256SUMS.txt` before flashing over Wi-Fi (`/api/ota-upload`).
           files: |
             dist/esp32_nat_router.bin

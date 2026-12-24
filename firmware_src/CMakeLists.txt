@@ -2,7 +2,10 @@
 # in this exact order for cmake to work correctly
 cmake_minimum_required(VERSION 3.16)
 
-set(PROJECT_VER "2.6.0-starlink")
+if(NOT DEFINED PROJECT_VER)
+    file(STRINGS "${CMAKE_CURRENT_LIST_DIR}/VERSION" _VER_FILE LIMIT_COUNT 1)
+    string(STRIP "${_VER_FILE}" PROJECT_VER)
+endif()
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 project(esp32_nat_router)
 
