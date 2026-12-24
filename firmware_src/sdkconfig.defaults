@@ -58,6 +58,7 @@ CONFIG_ESP_WIFI_TX_BA_WIN=32
 
 # OTA
 CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
+CONFIG_MBEDTLS_CERTIFICATE_BUNDLE=y
 
 # mbedTLS trimmed to what the firmware uses (saves flash, matters on C3/C5):
 # TLS only as a client (WPA2-Enterprise EAP-TLS/PEAP/TTLS); no TLS server.

@@ -51,6 +51,9 @@
 #include "mbedtls/pkcs5.h"
 #include "mbedtls/md.h"
 #include "mbedtls/base64.h"
+#include "mbedtls/sha256.h"
+#include "esp_http_client.h"
+#include "esp_crt_bundle.h"
 
 static const char *TAG = "HTTPServer";
 
@@ -1157,6 +1160,304 @@ static httpd_uri_t ota_uploadp = {
     .uri       = "/api/ota-upload",
     .method    = HTTP_POST,
     .handler   = ota_upload_handler,
+};
+
+/* --- In-Device Online OTA (GitHub Releases HTTPS + SHA-256) --- */
+#define ONLINE_OTA_META_URL "https://github.com/AhmerKhanNiazi/ESP32-Extender/releases/download/latest-ota/build_info.txt"
+#define ONLINE_OTA_BIN_URL  "https://github.com/AhmerKhanNiazi/ESP32-Extender/releases/download/latest-ota/esp32_nat_router.bin"
+
+static volatile bool s_online_ota_busy = false;
+
+typedef struct {
+    char *buf;
+    size_t cap;
+    size_t len;
+} ota_meta_dl_t;
+
+static esp_err_t ota_meta_http_cb(esp_http_client_event_t *evt)
+{
+    if (evt->event_id == HTTP_EVENT_ON_DATA && evt->data_len > 0) {
+        if (esp_http_client_get_status_code(evt->client) != 200) {
+            return ESP_OK;
+        }
+        ota_meta_dl_t *ctx = (ota_meta_dl_t *)evt->user_data;
+        size_t avail = (ctx->cap > 1 && ctx->len < ctx->cap - 1) ? (ctx->cap - 1 - ctx->len) : 0;
+        size_t copy_len = ((size_t)evt->data_len < avail) ? (size_t)evt->data_len : avail;
+        if (copy_len > 0) {
+            memcpy(ctx->buf + ctx->len, evt->data, copy_len);
+            ctx->len += copy_len;
+            ctx->buf[ctx->len] = '\0';
+        }
+    }
+    return ESP_OK;
+}
+
+static void parse_kv_line(const char *line, const char *prefix, char *out, size_t out_sz)
+{
+    size_t plen = strlen(prefix);
+    if (strncasecmp(line, prefix, plen) == 0) {
+        const char *v = line + plen;
+        while (*v == ' ' || *v == '\t') v++;
+        strlcpy(out, v, out_sz);
+        size_t l = strlen(out);
+        while (l > 0 && (out[l - 1] == '\r' || out[l - 1] == '\n' || out[l - 1] == ' ')) {
+            out[--l] = '\0';
+        }
+    }
+}
+
+static esp_err_t fetch_online_ota_meta(char *ver, size_t ver_sz, char *hash, size_t hash_sz,
+                                       char *btime, size_t btime_sz, char *sha256, size_t sha_sz)
+{
+    ver[0] = hash[0] = btime[0] = sha256[0] = '\0';
+    char *meta_buf = calloc(1, 1024);
+    if (!meta_buf) return ESP_ERR_NO_MEM;
+
+    ota_meta_dl_t ctx = { .buf = meta_buf, .cap = 1024, .len = 0 };
+    esp_http_client_config_t cfg = {
+        .url = ONLINE_OTA_META_URL,
+        .crt_bundle_attach = esp_crt_bundle_attach,
+        .event_handler = ota_meta_http_cb,
+        .user_data = &ctx,
+        .timeout_ms = 12000,
+        .max_redirection_count = 5,
+        .buffer_size = 2048,
+        .buffer_size_tx = 1024,
+    };
+    esp_http_client_handle_t client = esp_http_client_init(&cfg);
+    if (!client) {
+        free(meta_buf);
+        return ESP_FAIL;
+    }
+    esp_err_t err = esp_http_client_perform(client);
+    int status = esp_http_client_get_status_code(client);
+    esp_http_client_cleanup(client);
+
+    if (err != ESP_OK || status != 200 || ctx.len == 0) {
+        free(meta_buf);
+        return ESP_FAIL;
+    }
+
+    char *saveptr = NULL;
+    for (char *line = strtok_r(meta_buf, "\n", &saveptr); line != NULL; line = strtok_r(NULL, "\n", &saveptr)) {
+        parse_kv_line(line, "Version:", ver, ver_sz);
+        parse_kv_line(line, "Git Hash:", hash, hash_sz);
+        parse_kv_line(line, "Build Time:", btime, btime_sz);
+        parse_kv_line(line, "SHA256:", sha256, sha_sz);
+    }
+    free(meta_buf);
+    return ESP_OK;
+}
+
+typedef struct {
+    esp_ota_handle_t ota_handle;
+    mbedtls_sha256_context sha_ctx;
+    bool ota_started;
+    bool header_checked;
+    bool failed;
+    size_t written;
+    size_t max_size;
+    char err_msg[96];
+} online_ota_ctx_t;
+
+static esp_err_t ota_bin_http_cb(esp_http_client_event_t *evt)
+{
+    if (evt->event_id != HTTP_EVENT_ON_DATA || evt->data_len <= 0) {
+        return ESP_OK;
+    }
+    if (esp_http_client_get_status_code(evt->client) != 200) {
+        return ESP_OK;
+    }
+    online_ota_ctx_t *ctx = (online_ota_ctx_t *)evt->user_data;
+    if (ctx->failed) return ESP_FAIL;
+
+    if (!ctx->header_checked) {
+        if (evt->data_len < (int)sizeof(esp_image_header_t)) {
+            strlcpy(ctx->err_msg, "Firmware header too small", sizeof(ctx->err_msg));
+            ctx->failed = true;
+            return ESP_FAIL;
+        }
+        const esp_image_header_t *hdr = (const esp_image_header_t *)evt->data;
+        if (hdr->magic != ESP_IMAGE_HEADER_MAGIC || hdr->chip_id != CONFIG_IDF_FIRMWARE_CHIP_ID) {
+            strlcpy(ctx->err_msg, "Invalid ESP32 firmware image", sizeof(ctx->err_msg));
+            ctx->failed = true;
+            return ESP_FAIL;
+        }
+        ctx->header_checked = true;
+    }
+
+    if (ctx->written + (size_t)evt->data_len > ctx->max_size) {
+        strlcpy(ctx->err_msg, "Firmware exceeds OTA partition size", sizeof(ctx->err_msg));
+        ctx->failed = true;
+        return ESP_FAIL;
+    }
+
+    if (esp_ota_write(ctx->ota_handle, evt->data, evt->data_len) != ESP_OK) {
+        strlcpy(ctx->err_msg, "Flash write failed", sizeof(ctx->err_msg));
+        ctx->failed = true;
+        return ESP_FAIL;
+    }
+    mbedtls_sha256_update(&ctx->sha_ctx, (const unsigned char *)evt->data, (size_t)evt->data_len);
+    ctx->written += (size_t)evt->data_len;
+    return ESP_OK;
+}
+
+static esp_err_t ota_online_check_handler(httpd_req_t *req)
+{
+    if (is_web_password_set() && !is_authenticated(req)) {
+        httpd_resp_send_err(req, HTTPD_403_FORBIDDEN, "Not authenticated");
+        return ESP_FAIL;
+    }
+
+    char ver[32], hash[24], btime[40], sha256[72];
+    if (fetch_online_ota_meta(ver, sizeof(ver), hash, sizeof(hash), btime, sizeof(btime), sha256, sizeof(sha256)) != ESP_OK) {
+        httpd_resp_set_type(req, "application/json");
+        httpd_resp_send(req, "{\"ok\":false,\"msg\":\"Cannot reach GitHub OTA release. Check internet uplink.\"}", HTTPD_RESP_USE_STRLEN);
+        return ESP_OK;
+    }
+
+    const esp_app_desc_t *app_desc = esp_app_get_description();
+    bool update_avail = (ver[0] != '\0' && strcmp(ver, app_desc->version) != 0);
+
+    cJSON *root = cJSON_CreateObject();
+    cJSON_AddBoolToObject(root, "ok", true);
+    cJSON_AddStringToObject(root, "current_version", app_desc->version);
+    cJSON_AddStringToObject(root, "online_version", ver[0] ? ver : "unknown");
+    cJSON_AddStringToObject(root, "git_hash", hash[0] ? hash : "unknown");
+    cJSON_AddStringToObject(root, "build_time", btime[0] ? btime : "unknown");
+    cJSON_AddStringToObject(root, "sha256", sha256);
+    cJSON_AddBoolToObject(root, "update_available", update_avail);
+    char *json = cJSON_PrintUnformatted(root);
+    cJSON_Delete(root);
+
+    httpd_resp_set_type(req, "application/json");
+    httpd_resp_send(req, json ? json : "{\"ok\":false,\"msg\":\"JSON error\"}", HTTPD_RESP_USE_STRLEN);
+    free(json);
+    return ESP_OK;
+}
+
+static esp_err_t ota_online_update_handler(httpd_req_t *req)
+{
+    if (!check_csrf(req)) {
+        httpd_resp_send_err(req, HTTPD_403_FORBIDDEN, "CSRF check failed");
+        return ESP_FAIL;
+    }
+    if (is_web_password_set() && !is_authenticated(req)) {
+        httpd_resp_send_err(req, HTTPD_403_FORBIDDEN, "Not authenticated");
+        return ESP_FAIL;
+    }
+    if (s_online_ota_busy) {
+        httpd_resp_set_type(req, "application/json");
+        httpd_resp_send(req, "{\"ok\":false,\"msg\":\"Online OTA already in progress\"}", HTTPD_RESP_USE_STRLEN);
+        return ESP_OK;
+    }
+
+    const esp_partition_t *update_partition = esp_ota_get_next_update_partition(NULL);
+    if (!update_partition) {
+        httpd_resp_set_type(req, "application/json");
+        httpd_resp_send(req, "{\"ok\":false,\"msg\":\"No OTA partition found\"}", HTTPD_RESP_USE_STRLEN);
+        return ESP_OK;
+    }
+
+    s_online_ota_busy = true;
+    char ver[32], hash[24], btime[40], expected_sha[72];
+    if (fetch_online_ota_meta(ver, sizeof(ver), hash, sizeof(hash), btime, sizeof(btime), expected_sha, sizeof(expected_sha)) != ESP_OK) {
+        s_online_ota_busy = false;
+        httpd_resp_set_type(req, "application/json");
+        httpd_resp_send(req, "{\"ok\":false,\"msg\":\"Failed to fetch build_info.txt from GitHub\"}", HTTPD_RESP_USE_STRLEN);
+        return ESP_OK;
+    }
+
+    online_ota_ctx_t ctx = {0};
+    ctx.max_size = update_partition->size;
+    if (esp_ota_begin(update_partition, OTA_WITH_SEQUENTIAL_WRITES, &ctx.ota_handle) != ESP_OK) {
+        s_online_ota_busy = false;
+        httpd_resp_set_type(req, "application/json");
+        httpd_resp_send(req, "{\"ok\":false,\"msg\":\"esp_ota_begin failed\"}", HTTPD_RESP_USE_STRLEN);
+        return ESP_OK;
+    }
+    ctx.ota_started = true;
+    mbedtls_sha256_init(&ctx.sha_ctx);
+    mbedtls_sha256_starts(&ctx.sha_ctx, 0);
+
+    esp_http_client_config_t cfg = {
+        .url = ONLINE_OTA_BIN_URL,
+        .crt_bundle_attach = esp_crt_bundle_attach,
+        .event_handler = ota_bin_http_cb,
+        .user_data = &ctx,
+        .timeout_ms = 20000,
+        .max_redirection_count = 5,
+        .buffer_size = 4096,
+        .buffer_size_tx = 1024,
+    };
+    esp_http_client_handle_t client = esp_http_client_init(&cfg);
+    if (!client) {
+        mbedtls_sha256_free(&ctx.sha_ctx);
+        esp_ota_abort(ctx.ota_handle);
+        s_online_ota_busy = false;
+        httpd_resp_set_type(req, "application/json");
+        httpd_resp_send(req, "{\"ok\":false,\"msg\":\"HTTP client init failed\"}", HTTPD_RESP_USE_STRLEN);
+        return ESP_OK;
+    }
+
+    esp_err_t err = esp_http_client_perform(client);
+    int status = esp_http_client_get_status_code(client);
+    esp_http_client_cleanup(client);
+
+    unsigned char digest[32];
+    mbedtls_sha256_finish(&ctx.sha_ctx, digest);
+    mbedtls_sha256_free(&ctx.sha_ctx);
+
+    if (err != ESP_OK || status != 200 || ctx.failed || ctx.written < 100000) {
+        esp_ota_abort(ctx.ota_handle);
+        s_online_ota_busy = false;
+        httpd_resp_set_type(req, "application/json");
+        char msg[160];
+        snprintf(msg, sizeof(msg), "{\"ok\":false,\"msg\":\"%s\"}",
+                 ctx.err_msg[0] ? ctx.err_msg : "HTTPS firmware download failed");
+        httpd_resp_send(req, msg, HTTPD_RESP_USE_STRLEN);
+        return ESP_OK;
+    }
+
+    if (strlen(expected_sha) == 64) {
+        char hex_sha[65];
+        for (int i = 0; i < 32; i++) {
+            snprintf(hex_sha + i * 2, 3, "%02x", digest[i]);
+        }
+        if (strcasecmp(hex_sha, expected_sha) != 0) {
+            esp_ota_abort(ctx.ota_handle);
+            s_online_ota_busy = false;
+            httpd_resp_set_type(req, "application/json");
+            httpd_resp_send(req, "{\"ok\":false,\"msg\":\"SHA-256 mismatch! Update aborted.\"}", HTTPD_RESP_USE_STRLEN);
+            return ESP_OK;
+        }
+    }
+
+    if (esp_ota_end(ctx.ota_handle) != ESP_OK || esp_ota_set_boot_partition(update_partition) != ESP_OK) {
+        s_online_ota_busy = false;
+        httpd_resp_set_type(req, "application/json");
+        httpd_resp_send(req, "{\"ok\":false,\"msg\":\"OTA image validation failed\"}", HTTPD_RESP_USE_STRLEN);
+        return ESP_OK;
+    }
+
+    s_online_ota_busy = false;
+    ESP_LOGI(TAG, "Online OTA (%s, %u bytes) verified & installed. Rebooting...", ver, (unsigned)ctx.written);
+    httpd_resp_set_type(req, "application/json");
+    httpd_resp_send(req, "{\"ok\":true,\"msg\":\"Online OTA verified (SHA-256) & installed! Rebooting...\"}", HTTPD_RESP_USE_STRLEN);
+    esp_timer_start_once(restart_timer, 3000000);
+    return ESP_OK;
+}
+
+static httpd_uri_t ota_online_checkg = {
+    .uri       = "/api/ota-online-check",
+    .method    = HTTP_GET,
+    .handler   = ota_online_check_handler,
+};
+
+static httpd_uri_t ota_online_updatep = {
+    .uri       = "/api/ota-online-update",
+    .method    = HTTP_POST,
+    .handler   = ota_online_update_handler,
 };
 
 esp_err_t http_404_error_handler(httpd_req_t *req, httpd_err_code_t err)
@@ -3808,7 +4109,7 @@ httpd_handle_t start_webserver(uint16_t port)
     httpd_config_t config = HTTPD_DEFAULT_CONFIG();
     config.server_port = port;
     config.stack_size = 16384;  // Large stack needed for mappings page with 3x 2KB HTML buffers
-    config.max_uri_handlers = 14;
+    config.max_uri_handlers = 18;
     config.max_uri_len = 1024;
     config.open_fn = http_open_fn;
     /* Fail a stalled send/recv fast (default 5s) so an abandoned connection
@@ -3857,6 +4158,8 @@ httpd_handle_t start_webserver(uint16_t port)
         httpd_register_uri_handler(server, &config_importp);
         httpd_register_uri_handler(server, &vpn_importp);
         httpd_register_uri_handler(server, &ota_uploadp);
+        httpd_register_uri_handler(server, &ota_online_checkg);
+        httpd_register_uri_handler(server, &ota_online_updatep);
 
 #if CONFIG_ETH_UPLINK
         // In ETH mode, start captive portal if router appears unconfigured

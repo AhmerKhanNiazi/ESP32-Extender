@@ -237,6 +237,14 @@ setTimeout(\"location.href = '/'\", 10000);\
 /* OTA info (running partition, version) is streamed dynamically here */
 #define CONFIG_CHUNK_TAIL2 "\
 <table>\
+<tr><td>Online OTA</td><td>\
+<div id='onlineOtaInfo' style='font-size:0.85rem;color:#94A3B8;margin-bottom:0.5rem;'>Check GitHub (latest-ota) for verified HTTPS + SHA-256 update.</div>\
+<div style='display:flex;gap:8px;flex-wrap:wrap;'>\
+<button type='button' onclick='checkOnlineOTA()' class='btn-secondary' style='padding:0.55rem 1rem;cursor:pointer;'>Check Online</button>\
+<button type='button' id='btnOnlineUpd' onclick='startOnlineOTA()' class='ok-button' style='width:auto;margin-top:0;'>Auto-Update Online</button>\
+</div>\
+<div id='onlineOtaStatus' style='margin-top:0.5rem;font-size:0.88rem;'></div>\
+</td></tr>\
 <tr><td>Upload</td><td>\
 <label style='display:inline-block;padding:0.6rem 1rem;background:rgba(22,33,62,0.6);border:1px solid rgba(56,189,248,0.2);border-radius:8px;color:#e0e0e0;font-size:0.9rem;cursor:pointer;transition:all 0.3s;margin-bottom:0.5rem;'>\
 <input type='file' id='otaFile' accept='.bin' style='display:none;'/>\
@@ -308,6 +316,34 @@ document.getElementById('otaStatus').innerHTML='<span style=\"color:#ff5252;\">'
 };\
 xhr.onerror=function(){document.getElementById('otaStatus').innerHTML='<span style=\"color:#ff5252;\">Connection error</span>';};\
 xhr.send(f);\
+}\
+function checkOnlineOTA(){\
+var st=document.getElementById('onlineOtaStatus');\
+var inf=document.getElementById('onlineOtaInfo');\
+st.textContent='Checking GitHub release...';\
+fetch('/api/ota-online-check').then(function(r){return r.json();}).then(function(d){\
+if(!d.ok){st.innerHTML='<span style=\"color:#EF4444;\">'+d.msg+'</span>';return;}\
+inf.textContent='Current: '+d.current_version+' | Online: '+d.online_version+' ('+d.git_hash+')';\
+st.innerHTML=d.update_available?'<span style=\"color:#38BDF8;\">Update available: '+d.online_version+'</span>':'<span style=\"color:#10B981;\">Up to date ('+d.current_version+')</span>';\
+}).catch(function(){st.innerHTML='<span style=\"color:#EF4444;\">Check failed</span>';});\
+}\
+function startOnlineOTA(){\
+var btn=document.getElementById('btnOnlineUpd');\
+var st=document.getElementById('onlineOtaStatus');\
+btn.disabled=true;\
+st.textContent='Downloading & verifying SHA-256 over HTTPS...';\
+fetch('/api/ota-online-update',{method:'POST'}).then(function(r){return r.json();}).then(function(d){\
+if(d.ok){\
+document.getElementById('mainContent').style.display='none';\
+document.getElementById('rebootScreen').style.display='block';\
+document.getElementById('rebootTitle').textContent='Online OTA Complete';\
+document.getElementById('rebootMsg').textContent='Verified & installed. Rebooting...';\
+var c=10;var el=document.getElementById('countdown');\
+var t=setInterval(function(){c--;el.textContent=c;if(c<=0){clearInterval(t);window.location.href='/';}},1000);\
+}else{\
+btn.disabled=false;\
+st.innerHTML='<span style=\"color:#EF4444;\">'+d.msg+'</span>';\
+}}).catch(function(){btn.disabled=false;st.innerHTML='<span style=\"color:#EF4444;\">Online OTA error</span>';});\
 }\
 document.getElementById('cfgFile').addEventListener('change',function(){document.getElementById('cfgFileName').textContent=this.files[0]?this.files[0].name:'Choose file...';});\
 function downloadConfig(){\
