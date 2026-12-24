@@ -63,6 +63,7 @@ class TestHelpersAndSecurity(unittest.TestCase):
                 validate_host(bad)
 
     def test_validate_repo_ref(self):
+        validate_repo_ref("AhmerKhanNiazi/ESP32-Extender", "main")
         validate_repo_ref("martin-ger/esp32_nat_router", "master")
         with self.assertRaises(ValueError):
             validate_repo_ref("bad repo!", "master")
@@ -84,7 +85,7 @@ class TestWorkbenchApi(unittest.TestCase):
     def test_ui_serves_offline_html(self):
         resp = self.client.get("/")
         self.assertEqual(resp.status_code, 200)
-        self.assertIn("ESP32 Wi-Fi Extender Workbench", resp.text)
+        self.assertIn("ESP32 Extender — Command Center", resp.text)
         self.assertNotIn("https://cdn.", resp.text)
         self.assertNotIn("fonts.googleapis.com", resp.text)
 

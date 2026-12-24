@@ -81,6 +81,8 @@ class TestSecurityAudit(unittest.TestCase):
                 sanitize_cli_value(p, "test")
 
     def test_06_ota_supply_chain_repo_allowlist(self):
+        validate_repo_ref("AhmerKhanNiazi/ESP32-Extender", "main")
+        validate_repo_ref("martin-ger/esp32_nat_router", "master")
         with self.assertRaises(ValueError):
             validate_repo_ref("attacker/evil_esp32", "master")
         with self.assertRaises(ValueError):
