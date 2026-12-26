@@ -1378,7 +1378,7 @@ static esp_err_t ota_online_check_handler(httpd_req_t *req)
     cJSON_AddStringToObject(root, "online_version", ver[0] ? ver : "unknown");
     cJSON_AddStringToObject(root, "git_hash", hash[0] ? hash : "unknown");
     cJSON_AddStringToObject(root, "build_time", btime[0] ? btime : "unknown");
-    cJSON_AddStringToObject(root, "sha256", sha256);
+    cJSON_AddStringToObject(root, "sha256", expected_sha);
     cJSON_AddBoolToObject(root, "signed", sig_b64[0] != '\0');
     cJSON_AddNumberToObject(root, "sig_rejects", ota_get_sig_rejects());
     cJSON_AddBoolToObject(root, "update_available", update_avail);
