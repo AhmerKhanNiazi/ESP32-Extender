@@ -1256,15 +1256,15 @@ bool verify_web_password(const char *plaintext)
     return match;
 }
 
-/* ---- Shared failed-login backoff (web UI + SSH) ---- */
+/* ---- Shared failed-login rate limiter (web UI + SSH): 3 strikes -> 2 min ban ---- */
 
-#define LOGIN_BACKOFF_BASE_MS   1000
-#define LOGIN_BACKOFF_MAX_MS    30000
-#define LOGIN_BACKOFF_STEP      3                         /* failures per doubling */
+#define LOGIN_MAX_STRIKES       3
+#define LOGIN_LOCKOUT_MS        (2U * 60 * 1000)          /* 2-minute ban */
 #define LOGIN_BACKOFF_RESET_US  (15LL * 60 * 1000000)     /* forget after 15 quiet min */
 
 static portMUX_TYPE s_login_lock = portMUX_INITIALIZER_UNLOCKED;
 static uint32_t s_login_fail_streak;
+static uint32_t s_login_lockouts_total;
 static int64_t s_login_last_fail_us;
 static int64_t s_login_next_us;         /* no attempt is checked before this */
 
@@ -1275,6 +1275,26 @@ uint32_t router_login_wait_ms(void)
     int64_t left = s_login_next_us - now;
     portEXIT_CRITICAL(&s_login_lock);
     return left > 0 ? (uint32_t)((left + 999) / 1000) : 0;
+}
+
+uint32_t router_login_fail_streak(void)
+{
+    int64_t now = esp_timer_get_time();
+    portENTER_CRITICAL(&s_login_lock);
+    if (s_login_fail_streak && now - s_login_last_fail_us > LOGIN_BACKOFF_RESET_US) {
+        s_login_fail_streak = 0;
+    }
+    uint32_t val = s_login_fail_streak;
+    portEXIT_CRITICAL(&s_login_lock);
+    return val;
+}
+
+uint32_t router_login_lockouts_total(void)
+{
+    portENTER_CRITICAL(&s_login_lock);
+    uint32_t val = s_login_lockouts_total;
+    portEXIT_CRITICAL(&s_login_lock);
+    return val;
 }
 
 uint32_t router_login_result(bool success)
@@ -1291,11 +1311,15 @@ uint32_t router_login_result(bool success)
         }
         s_login_fail_streak++;
         s_login_last_fail_us = now;
-        uint32_t shift = (s_login_fail_streak - 1) / LOGIN_BACKOFF_STEP;
-        if (shift > 5) shift = 5;
-        ms = (uint32_t)LOGIN_BACKOFF_BASE_MS << shift;
-        if (ms > LOGIN_BACKOFF_MAX_MS) ms = LOGIN_BACKOFF_MAX_MS;
-        s_login_next_us = now + (int64_t)ms * 1000;
+        if (s_login_fail_streak >= LOGIN_MAX_STRIKES) {
+            ms = LOGIN_LOCKOUT_MS;
+            s_login_next_us = now + (int64_t)ms * 1000;
+            s_login_fail_streak = 0;  /* reset streak for after 2-min ban expires */
+            s_login_lockouts_total++;
+        } else {
+            ms = 0;
+            s_login_next_us = 0;
+        }
     }
     portEXIT_CRITICAL(&s_login_lock);
     return ms;

@@ -1653,6 +1653,15 @@ static esp_err_t status_api_handler(httpd_req_t *req)
     cJSON_AddNumberToObject(root, "ota_sig_rejects", ota_get_sig_rejects());
     cJSON_AddStringToObject(root, "ota_partition", run_part ? run_part->label : "unknown");
     cJSON_AddStringToObject(root, "ota_state", state_str);
+    cJSON_AddNumberToObject(root, "login_fails", (double)router_login_fail_streak());
+    cJSON_AddNumberToObject(root, "login_lock_s", (double)((router_login_wait_ms() + 999) / 1000));
+    cJSON_AddNumberToObject(root, "login_lockouts", (double)router_login_lockouts_total());
+    extern int wifi_get_active_temp_bans(void);
+    extern uint32_t wifi_get_auth_fails_total(void);
+    extern uint32_t wifi_get_temp_bans_total(void);
+    cJSON_AddNumberToObject(root, "wifi_auth_fails", (double)wifi_get_auth_fails_total());
+    cJSON_AddNumberToObject(root, "wifi_active_bans", (double)wifi_get_active_temp_bans());
+    cJSON_AddNumberToObject(root, "wifi_total_bans", (double)wifi_get_temp_bans_total());
     char *json = cJSON_PrintUnformatted(root);
     cJSON_Delete(root);
 
@@ -1801,9 +1810,20 @@ static esp_err_t index_get_handler(httpd_req_t *req)
                 } else {
                     char ip[16];
                     uint32_t next_ms = password_protection_enabled ? router_login_result(false) : 0;
-                    ESP_LOGW(TAG, "Web UI login failed: incorrect password from %s (next check in %lu ms)",
-                             get_client_ip(req, ip, sizeof(ip)), (unsigned long)next_ms);
-                    strcpy(login_message, "ERROR: Incorrect password.");
+                    uint32_t streak = password_protection_enabled ? router_login_fail_streak() : 0;
+                    ESP_LOGW(TAG, "Web UI login failed: incorrect password from %s (streak=%lu, next check in %lu ms)",
+                             get_client_ip(req, ip, sizeof(ip)), (unsigned long)streak, (unsigned long)next_ms);
+                    if (next_ms > 0) {
+                        snprintf(login_message, sizeof(login_message),
+                                 "ERROR: 3 failed attempts. Account locked for %lu s.",
+                                 (unsigned long)((next_ms + 999) / 1000));
+                    } else if (streak > 0 && streak < 3) {
+                        snprintf(login_message, sizeof(login_message),
+                                 "ERROR: Incorrect password (attempt %lu/3 — %lu left before 2-min lock).",
+                                 (unsigned long)streak, (unsigned long)(3 - streak));
+                    } else {
+                        strcpy(login_message, "ERROR: Incorrect password.");
+                    }
                 }
             }
 
@@ -2047,7 +2067,7 @@ static esp_err_t index_get_handler(httpd_req_t *req)
     /* Footer */
     {
         const esp_app_desc_t *app_desc = esp_app_get_description();
-        char footer[1536];
+        char footer[2048];
         snprintf(footer, sizeof(footer), INDEX_CHUNK_TAIL,
                  app_desc ? app_desc->version : "unknown",
                  app_desc ? app_desc->date : "",

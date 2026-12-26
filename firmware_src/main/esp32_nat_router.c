@@ -505,6 +505,122 @@ static void eth_event_handler(void* arg, esp_event_base_t event_base,
     }
 }
 
+/* ---- Per-MAC SoftAP Auth Rate Limiter: 3 wrong Wi-Fi password attempts -> 2 min ban ---- */
+#define WIFI_MAX_STRIKES        3
+#define WIFI_BAN_DURATION_US    (2LL * 60 * 1000000)
+#define WIFI_STRIKE_RESET_US    (5LL * 60 * 1000000)
+#define WIFI_STRIKE_TABLE_SIZE  16
+
+typedef struct {
+    uint8_t mac[6];
+    bool in_use;
+    uint8_t fails;
+    int64_t last_fail_us;
+    int64_t ban_until_us;
+} wifi_strike_entry_t;
+
+static portMUX_TYPE s_wifi_strike_lock = portMUX_INITIALIZER_UNLOCKED;
+static wifi_strike_entry_t s_wifi_strikes[WIFI_STRIKE_TABLE_SIZE];
+static uint32_t s_wifi_auth_fails_total;
+static uint32_t s_wifi_temp_bans_total;
+
+bool wifi_is_mac_temp_banned(const uint8_t mac[6])
+{
+    int64_t now = esp_timer_get_time();
+    bool banned = false;
+    portENTER_CRITICAL(&s_wifi_strike_lock);
+    for (int i = 0; i < WIFI_STRIKE_TABLE_SIZE; i++) {
+        if (s_wifi_strikes[i].in_use && memcmp(s_wifi_strikes[i].mac, mac, 6) == 0) {
+            if (s_wifi_strikes[i].ban_until_us > now) {
+                banned = true;
+            }
+            break;
+        }
+    }
+    portEXIT_CRITICAL(&s_wifi_strike_lock);
+    return banned;
+}
+
+void wifi_record_ap_auth_reason(const uint8_t mac[6], uint8_t reason)
+{
+    /* 2=AUTH_EXPIRE, 15=4WAY_HANDSHAKE_TIMEOUT, 202=AUTH_FAIL (wrong WPA2/WPA3 passphrase) */
+    if (reason != 2 && reason != 15 && reason != 202) return;
+    int64_t now = esp_timer_get_time();
+    int slot = -1;
+    int oldest = 0;
+    int64_t oldest_t = INT64_MAX;
+    uint8_t fails = 0;
+    bool newly_banned = false;
+
+    portENTER_CRITICAL(&s_wifi_strike_lock);
+    s_wifi_auth_fails_total++;
+    for (int i = 0; i < WIFI_STRIKE_TABLE_SIZE; i++) {
+        if (s_wifi_strikes[i].in_use && memcmp(s_wifi_strikes[i].mac, mac, 6) == 0) {
+            slot = i;
+            break;
+        }
+        if (!s_wifi_strikes[i].in_use && slot == -1) slot = i;
+        if (s_wifi_strikes[i].last_fail_us < oldest_t) {
+            oldest_t = s_wifi_strikes[i].last_fail_us;
+            oldest = i;
+        }
+    }
+    if (slot == -1) slot = oldest;
+    wifi_strike_entry_t *e = &s_wifi_strikes[slot];
+    if (!e->in_use || memcmp(e->mac, mac, 6) != 0 || (now - e->last_fail_us > WIFI_STRIKE_RESET_US && e->ban_until_us <= now)) {
+        memcpy(e->mac, mac, 6);
+        e->in_use = true;
+        e->fails = 0;
+        e->ban_until_us = 0;
+    }
+    e->last_fail_us = now;
+    e->fails++;
+    fails = e->fails;
+    if (e->fails >= WIFI_MAX_STRIKES) {
+        e->ban_until_us = now + WIFI_BAN_DURATION_US;
+        e->fails = 0;
+        s_wifi_temp_bans_total++;
+        newly_banned = true;
+    }
+    portEXIT_CRITICAL(&s_wifi_strike_lock);
+
+    if (newly_banned) {
+        ESP_LOGW(TAG, "Wi-Fi brute-force: MAC %02X:%02X:%02X:%02X:%02X:%02X BANNED for 120s (reason=%u)",
+                 mac[0], mac[1], mac[2], mac[3], mac[4], mac[5], reason);
+    } else {
+        ESP_LOGW(TAG, "Wi-Fi auth fail (%u/%d): MAC %02X:%02X:%02X:%02X:%02X:%02X (reason=%u)",
+                 fails, WIFI_MAX_STRIKES, mac[0], mac[1], mac[2], mac[3], mac[4], mac[5], reason);
+    }
+}
+
+int wifi_get_active_temp_bans(void)
+{
+    int64_t now = esp_timer_get_time();
+    int count = 0;
+    portENTER_CRITICAL(&s_wifi_strike_lock);
+    for (int i = 0; i < WIFI_STRIKE_TABLE_SIZE; i++) {
+        if (s_wifi_strikes[i].in_use && s_wifi_strikes[i].ban_until_us > now) count++;
+    }
+    portEXIT_CRITICAL(&s_wifi_strike_lock);
+    return count;
+}
+
+uint32_t wifi_get_auth_fails_total(void)
+{
+    portENTER_CRITICAL(&s_wifi_strike_lock);
+    uint32_t v = s_wifi_auth_fails_total;
+    portEXIT_CRITICAL(&s_wifi_strike_lock);
+    return v;
+}
+
+uint32_t wifi_get_temp_bans_total(void)
+{
+    portENTER_CRITICAL(&s_wifi_strike_lock);
+    uint32_t v = s_wifi_temp_bans_total;
+    portEXIT_CRITICAL(&s_wifi_strike_lock);
+    return v;
+}
+
 static void wifi_ap_event_handler(void* arg, esp_event_base_t event_base,
                                    int32_t event_id, void* event_data)
 {
@@ -513,6 +629,15 @@ static void wifi_ap_event_handler(void* arg, esp_event_base_t event_base,
         init_ap_netif_hooks();
     } else if (event_id == WIFI_EVENT_AP_STACONNECTED) {
         wifi_event_ap_staconnected_t* event = (wifi_event_ap_staconnected_t*) event_data;
+
+        /* Check per-MAC 2-minute brute-force ban */
+        if (wifi_is_mac_temp_banned(event->mac)) {
+            ESP_LOGW(TAG, "Temp-banned MAC rejected (2-min Wi-Fi rate limit): %02X:%02X:%02X:%02X:%02X:%02X",
+                     event->mac[0], event->mac[1], event->mac[2],
+                     event->mac[3], event->mac[4], event->mac[5]);
+            esp_wifi_deauth_sta(event->aid);
+            return;
+        }
 
         /* Check if this MAC is blacklisted (reservation with IP 0.0.0.0), or
          * unknown while "known clients only" is on */
@@ -549,6 +674,7 @@ static void wifi_ap_event_handler(void* arg, esp_event_base_t event_base,
         if (client_stats_on_disconnect(event->mac) && connect_count > 0) {
             connect_count--;
         }
+        wifi_record_ap_auth_reason(event->mac, event->reason);
         const char* name = lookup_device_name_by_mac(event->mac);
         if (name) {
             ESP_LOGI(TAG, "Client disconnected: %02X:%02X:%02X:%02X:%02X:%02X (%s) - %d remain",
@@ -791,6 +917,15 @@ static void wifi_event_handler(void* arg, esp_event_base_t event_base,
     else if (event_base == WIFI_EVENT && event_id == WIFI_EVENT_AP_STACONNECTED)
     {
         wifi_event_ap_staconnected_t* event = (wifi_event_ap_staconnected_t*) event_data;
+
+        /* Check per-MAC 2-minute brute-force ban */
+        if (wifi_is_mac_temp_banned(event->mac)) {
+            ESP_LOGW(TAG, "Temp-banned MAC rejected (2-min Wi-Fi rate limit): %02X:%02X:%02X:%02X:%02X:%02X",
+                     event->mac[0], event->mac[1], event->mac[2],
+                     event->mac[3], event->mac[4], event->mac[5]);
+            esp_wifi_deauth_sta(event->aid);
+            return;
+        }
 
         /* Check if this MAC is blacklisted (reservation with IP 0.0.0.0), or
          * unknown while "known clients only" is on */

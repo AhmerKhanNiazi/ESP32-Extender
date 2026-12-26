@@ -33,6 +33,15 @@
 
 #define INDEX_CHUNK_STATUS_CLOSE "\
 </table>\
+</div>\
+<h2>Security &amp; Attack Monitor</h2>\
+<div class='status-table'>\
+<table>\
+<tr><td>OTA Signature:</td><td id='secOta'>ECDSA P-256 Active</td></tr>\
+<tr><td>Tamper Blocked:</td><td id='secTamper'>0</td></tr>\
+<tr><td>Login Rate Limit:</td><td id='secLogin'>Ready (0/3 fails)</td></tr>\
+<tr><td>Wi-Fi Auth Guard:</td><td id='secWifi'>0 fails &middot; 0 banned</td></tr>\
+</table>\
 </div>"
 
 #if !CONFIG_ETH_UPLINK
@@ -61,6 +70,6 @@
 <span id='liveFooter' style='color: #64748B; font-size: 12px; font-family: monospace;'>v%s | Build: %s %s | ESP-IDF: "\
 IDF_VER\
 " | <a href='https://github.com/AhmerKhanNiazi/ESP32-Extender' target='_blank' rel='noopener' style='color: #94A3B8; text-decoration: none;'>Source</a></span>\
-<script>(function(){function p(){fetch('/api/status',{cache:'no-store'}).then(function(r){return r.ok?r.json():null;}).then(function(d){if(!d||!d.ok)return;var rows=document.querySelectorAll('.status-table tr');rows.forEach(function(tr){var k=tr.cells[0]?tr.cells[0].textContent:'';if(k.indexOf('Uplink:')===0&&tr.cells[1]){tr.cells[1].innerHTML=d.uplink_connected?('<strong>Connected ('+d.rssi+' dBm)</strong>'):'<strong>Disconnected</strong>';}if(k.indexOf('AP Clients:')===0&&tr.cells[1]){tr.cells[1].textContent=d.clients;}});}).catch(function(){});}setInterval(p,5000);})();</script>\
+<script>(function(){function p(){fetch('/api/status',{cache:'no-store'}).then(function(r){return r.ok?r.json():null;}).then(function(d){if(!d||!d.ok)return;var rows=document.querySelectorAll('.status-table tr');rows.forEach(function(tr){var k=tr.cells[0]?tr.cells[0].textContent:'';if(k.indexOf('Uplink:')===0&&tr.cells[1]){tr.cells[1].innerHTML=d.uplink_connected?('<strong>Connected ('+d.rssi+' dBm)</strong>'):'<strong>Disconnected</strong>';}if(k.indexOf('AP Clients:')===0&&tr.cells[1]){tr.cells[1].textContent=d.clients;}});var o=document.getElementById('secOta');if(o)o.textContent='ECDSA P-256 · '+(d.ota_partition||'ota')+' ('+(d.ota_state||'valid')+')';var t=document.getElementById('secTamper');if(t)t.textContent=(d.ota_sig_rejects||0)+' blocked';var l=document.getElementById('secLogin');if(l)l.textContent=(d.login_lock_s>0)?('LOCKED ('+d.login_lock_s+'s remaining)'):('Active ('+(d.login_fails||0)+'/3 fails · '+(d.login_lockouts||0)+' locks)');var w=document.getElementById('secWifi');if(w)w.textContent=(d.wifi_auth_fails||0)+' fails · '+(d.wifi_active_bans||0)+' banned ('+(d.wifi_total_bans||0)+' total)';}).catch(function(){});}p();setInterval(p,4000);})();</script>\
 </div>"
 

@@ -28,6 +28,10 @@ esp_err_t set_web_password_hashed(const char *plaintext);
 uint32_t router_login_wait_ms(void);
 // Record the outcome of a password check; returns the new wait in ms.
 uint32_t router_login_result(bool success);
+// Current consecutive failed-login count (0..3+).
+uint32_t router_login_fail_streak(void);
+// Total failed-login lockouts triggered since boot.
+uint32_t router_login_lockouts_total(void);
 
 #ifdef __cplusplus
 }
