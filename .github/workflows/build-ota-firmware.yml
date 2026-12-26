@@ -33,7 +33,9 @@ jobs:
           idf.py set-target esp32
           idf.py -DPROJECT_VER="${BASE_VER}" build
 
-      - name: Package OTA binary and SHA-256 metadata
+      - name: Package & ECDSA P-256 sign OTA binary
+        env:
+          OTA_SIGNING_KEY_PEM: ${{ secrets.OTA_SIGNING_KEY_PEM }}
         run: |
           mkdir -p dist
           cp firmware_src/build/esp32_nat_router.bin dist/esp32_nat_router.bin
@@ -41,6 +43,17 @@ jobs:
           SHORT_HASH=$(git rev-parse --short HEAD)
           BASE_VER=$(cat firmware_src/VERSION | tr -d '[:space:]')
           BUILD_TIME=$(date -u +"%Y-%m-%d %H:%M:%S UTC")
+          SIG_B64=""
+          if [ -n "$OTA_SIGNING_KEY_PEM" ]; then
+            printf '%s\n' "$OTA_SIGNING_KEY_PEM" > /tmp/ota_sign.pem
+            chmod 600 /tmp/ota_sign.pem
+            openssl dgst -sha256 -sign /tmp/ota_sign.pem -out dist/esp32_nat_router.bin.sig dist/esp32_nat_router.bin
+            SIG_B64=$(base64 -w 0 dist/esp32_nat_router.bin.sig)
+            rm -f /tmp/ota_sign.pem
+          else
+            echo "::error::OTA_SIGNING_KEY_PEM secret is missing!"
+            exit 1
+          fi
           {
             echo "ESP32 NAT Router Build Information"
             echo "================================="
@@ -49,6 +62,7 @@ jobs:
             echo "Build Time: ${BUILD_TIME}"
             echo "Git Hash: ${SHORT_HASH}"
             echo "SHA256: ${SHA}"
+            echo "Signature: ${SIG_B64}"
             echo "Binary Files: 1"
           } > dist/build_info.txt
           echo "${SHA}  esp32_nat_router.bin" > dist/SHA256SUMS.txt
@@ -58,12 +72,13 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest-ota
-          name: "ESP32 Extender OTA (v2.6.1)"
+          name: "ESP32 Extender OTA (v2.7.0 ECDSA-Signed)"
           body: |
-            Automated ESP-IDF v5.5.4 build with Minimal Black & White Desktop+Mobile UI, 3D Wireless Backdrop, and SHA-256 verified OTA.
-            Verify SHA-256 from `SHA256SUMS.txt` before flashing over Wi-Fi (`/api/ota-upload`).
+            Automated ESP-IDF v5.5.4 build with **ECDSA P-256 cryptographic signature verification**, **Self-Healing Canary Rollback**, and Minimal Black & White Desktop+Mobile UI.
+            Verify SHA-256 from `SHA256SUMS.txt` and signature from `esp32_nat_router.bin.sig`.
           files: |
             dist/esp32_nat_router.bin
+            dist/esp32_nat_router.bin.sig
             dist/build_info.txt
             dist/SHA256SUMS.txt
           make_latest: "true"

@@ -1306,6 +1306,41 @@ esp_err_t antenna_switch_set(int gpio, int state, int en_gpio)
     return antenna_switch_apply();
 }
 
+static void ota_canary_task(void *arg)
+{
+    const esp_partition_t *part = (const esp_partition_t *)arg;
+    int stable_checks = 0;
+    for (int i = 0; i < 30; i++) {
+        vTaskDelay(pdMS_TO_TICKS(2000));
+        uint32_t heap = esp_get_free_heap_size();
+        bool net_ok = (ap_connect || !ap_disabled);
+        if (heap >= 25000 && net_ok) {
+            stable_checks++;
+            if (stable_checks >= 2) {
+                ESP_LOGI(TAG, "OTA Canary PASSED (heap=%lu, net_ok=%d). Confirming '%s' valid.",
+                         (unsigned long)heap, (int)net_ok, part ? part->label : "ota");
+                esp_ota_mark_app_valid_cancel_rollback();
+                vTaskDelete(NULL);
+                return;
+            }
+        } else {
+            stable_checks = 0;
+            ESP_LOGW(TAG, "OTA Canary waiting (%d/30): heap=%lu net_ok=%d", i + 1, (unsigned long)heap, (int)net_ok);
+        }
+    }
+    ESP_LOGE(TAG, "OTA Canary FAILED after 60s! Rolling back to previous working firmware...");
+    esp_ota_mark_app_invalid_rollback_and_reboot();
+    vTaskDelete(NULL);
+}
+
+void ota_canary_start(const esp_partition_t *part)
+{
+    if (xTaskCreate(ota_canary_task, "ota_canary", 4096, (void *)part, 3, NULL) != pdPASS) {
+        ESP_LOGE(TAG, "Failed to start OTA Canary task; confirming immediately to avoid boot loop.");
+        esp_ota_mark_app_valid_cancel_rollback();
+    }
+}
+
 void app_main(void)
 {
     initialize_nvs();
@@ -1322,13 +1357,14 @@ void app_main(void)
         free(tz);
     }
 
-    /* OTA rollback support: confirm the running firmware is valid */
+    /* Self-healing Canary OTA Rollback: verify heap + Wi-Fi health before confirming */
     const esp_partition_t *running = esp_ota_get_running_partition();
     esp_ota_img_states_t ota_state;
     if (esp_ota_get_state_partition(running, &ota_state) == ESP_OK) {
         if (ota_state == ESP_OTA_IMG_PENDING_VERIFY) {
-            ESP_LOGI(TAG, "OTA: confirming new firmware on partition '%s'", running->label);
-            esp_ota_mark_app_valid_cancel_rollback();
+            ESP_LOGW(TAG, "OTA Canary ARMED on '%s': running 60s health check before confirming...", running->label);
+            extern void ota_canary_start(const esp_partition_t *part);
+            ota_canary_start(running);
         }
     }
 

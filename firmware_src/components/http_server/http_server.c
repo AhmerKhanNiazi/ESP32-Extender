@@ -52,6 +52,9 @@
 #include "mbedtls/md.h"
 #include "mbedtls/base64.h"
 #include "mbedtls/sha256.h"
+#include "mbedtls/pk.h"
+#include "mbedtls/base64.h"
+#include "ota_public_key.h"
 #include "esp_http_client.h"
 #include "esp_crt_bundle.h"
 
@@ -1212,14 +1215,48 @@ static void parse_kv_line(const char *line, const char *prefix, char *out, size_
     }
 }
 
-static esp_err_t fetch_online_ota_meta(char *ver, size_t ver_sz, char *hash, size_t hash_sz,
-                                       char *btime, size_t btime_sz, char *sha256, size_t sha_sz)
+static int ota_get_sig_rejects(void)
 {
-    ver[0] = hash[0] = btime[0] = sha256[0] = '\0';
-    char *meta_buf = calloc(1, 1024);
+    int val = 0;
+    if (get_config_param_int("ota_sig_rej", &val) != ESP_OK || val < 0) return 0;
+    return val;
+}
+
+static void ota_inc_sig_rejects(void)
+{
+    int val = ota_get_sig_rejects() + 1;
+    set_config_param_int("ota_sig_rej", val);
+}
+
+static bool verify_ota_ecdsa_sig(const unsigned char digest[32], const char *sig_b64)
+{
+    if (!sig_b64 || sig_b64[0] == '\0') return false;
+    unsigned char sig_der[128];
+    size_t sig_len = 0;
+    if (mbedtls_base64_decode(sig_der, sizeof(sig_der), &sig_len,
+                              (const unsigned char *)sig_b64, strlen(sig_b64)) != 0 || sig_len == 0) {
+        return false;
+    }
+    mbedtls_pk_context pk;
+    mbedtls_pk_init(&pk);
+    int rc = mbedtls_pk_parse_public_key(&pk, (const unsigned char *)OTA_ECDSA_PUBKEY_PEM,
+                                         sizeof(OTA_ECDSA_PUBKEY_PEM));
+    if (rc == 0) {
+        rc = mbedtls_pk_verify(&pk, MBEDTLS_MD_SHA256, digest, 32, sig_der, sig_len);
+    }
+    mbedtls_pk_free(&pk);
+    return (rc == 0);
+}
+
+static esp_err_t fetch_online_ota_meta(char *ver, size_t ver_sz, char *hash, size_t hash_sz,
+                                       char *btime, size_t btime_sz, char *sha256, size_t sha_sz,
+                                       char *sig_b64, size_t sig_sz)
+{
+    ver[0] = hash[0] = btime[0] = sha256[0] = sig_b64[0] = '\0';
+    char *meta_buf = calloc(1, 1536);
     if (!meta_buf) return ESP_ERR_NO_MEM;
 
-    ota_meta_dl_t ctx = { .buf = meta_buf, .cap = 1024, .len = 0 };
+    ota_meta_dl_t ctx = { .buf = meta_buf, .cap = 1536, .len = 0 };
     esp_http_client_config_t cfg = {
         .url = ONLINE_OTA_META_URL,
         .crt_bundle_attach = esp_crt_bundle_attach,
@@ -1250,6 +1287,7 @@ static esp_err_t fetch_online_ota_meta(char *ver, size_t ver_sz, char *hash, siz
         parse_kv_line(line, "Git Hash:", hash, hash_sz);
         parse_kv_line(line, "Build Time:", btime, btime_sz);
         parse_kv_line(line, "SHA256:", sha256, sha_sz);
+        parse_kv_line(line, "Signature:", sig_b64, sig_sz);
     }
     free(meta_buf);
     return ESP_OK;
@@ -1323,8 +1361,9 @@ static esp_err_t ota_online_check_handler(httpd_req_t *req)
         return ESP_FAIL;
     }
 
-    char ver[32], hash[24], btime[40], sha256[72];
-    if (fetch_online_ota_meta(ver, sizeof(ver), hash, sizeof(hash), btime, sizeof(btime), sha256, sizeof(sha256)) != ESP_OK) {
+    char ver[32], hash[24], btime[40], expected_sha[72], sig_b64[192];
+    if (fetch_online_ota_meta(ver, sizeof(ver), hash, sizeof(hash), btime, sizeof(btime),
+                              expected_sha, sizeof(expected_sha), sig_b64, sizeof(sig_b64)) != ESP_OK) {
         httpd_resp_set_type(req, "application/json");
         httpd_resp_send(req, "{\"ok\":false,\"msg\":\"Cannot reach GitHub OTA release. Check internet uplink.\"}", HTTPD_RESP_USE_STRLEN);
         return ESP_OK;
@@ -1340,6 +1379,8 @@ static esp_err_t ota_online_check_handler(httpd_req_t *req)
     cJSON_AddStringToObject(root, "git_hash", hash[0] ? hash : "unknown");
     cJSON_AddStringToObject(root, "build_time", btime[0] ? btime : "unknown");
     cJSON_AddStringToObject(root, "sha256", sha256);
+    cJSON_AddBoolToObject(root, "signed", sig_b64[0] != '\0');
+    cJSON_AddNumberToObject(root, "sig_rejects", ota_get_sig_rejects());
     cJSON_AddBoolToObject(root, "update_available", update_avail);
     char *json = cJSON_PrintUnformatted(root);
     cJSON_Delete(root);
@@ -1365,8 +1406,9 @@ static void online_ota_bg_task(void *arg)
 
     strlcpy(s_ota_stage, "metadata", sizeof(s_ota_stage));
     strlcpy(s_ota_msg, "Fetching release metadata...", sizeof(s_ota_msg));
-    char ver[32], hash[24], btime[40], expected_sha[72];
-    if (fetch_online_ota_meta(ver, sizeof(ver), hash, sizeof(hash), btime, sizeof(btime), expected_sha, sizeof(expected_sha)) != ESP_OK) {
+    char ver[32], hash[24], btime[40], expected_sha[72], sig_b64[192];
+    if (fetch_online_ota_meta(ver, sizeof(ver), hash, sizeof(hash), btime, sizeof(btime),
+                              expected_sha, sizeof(expected_sha), sig_b64, sizeof(sig_b64)) != ESP_OK) {
         strlcpy(s_ota_stage, "error", sizeof(s_ota_stage));
         strlcpy(s_ota_msg, "Failed to fetch build_info.txt from GitHub", sizeof(s_ota_msg));
         s_ota_ok = false;
@@ -1436,7 +1478,7 @@ static void online_ota_bg_task(void *arg)
     }
 
     strlcpy(s_ota_stage, "verifying", sizeof(s_ota_stage));
-    strlcpy(s_ota_msg, "Verifying SHA-256 & image integrity...", sizeof(s_ota_msg));
+    strlcpy(s_ota_msg, "Verifying SHA-256 & ECDSA P-256 signature...", sizeof(s_ota_msg));
     if (strlen(expected_sha) == 64) {
         char hex_sha[65];
         for (int i = 0; i < 32; i++) {
@@ -1444,6 +1486,7 @@ static void online_ota_bg_task(void *arg)
         }
         if (strcasecmp(hex_sha, expected_sha) != 0) {
             esp_ota_abort(ctx.ota_handle);
+            ota_inc_sig_rejects();
             strlcpy(s_ota_stage, "error", sizeof(s_ota_stage));
             strlcpy(s_ota_msg, "SHA-256 mismatch! Update aborted.", sizeof(s_ota_msg));
             s_ota_ok = false;
@@ -1452,6 +1495,19 @@ static void online_ota_bg_task(void *arg)
             vTaskDelete(NULL);
             return;
         }
+    }
+
+    if (!verify_ota_ecdsa_sig(digest, sig_b64)) {
+        ESP_LOGE(TAG, "Online OTA REJECTED: ECDSA P-256 signature verification failed!");
+        esp_ota_abort(ctx.ota_handle);
+        ota_inc_sig_rejects();
+        strlcpy(s_ota_stage, "error", sizeof(s_ota_stage));
+        strlcpy(s_ota_msg, "REJECTED: Invalid ECDSA P-256 signature!", sizeof(s_ota_msg));
+        s_ota_ok = false;
+        s_ota_done = true;
+        s_online_ota_busy = false;
+        vTaskDelete(NULL);
+        return;
     }
 
     if (esp_ota_end(ctx.ota_handle) != ESP_OK || esp_ota_set_boot_partition(update_partition) != ESP_OK) {
@@ -1465,7 +1521,7 @@ static void online_ota_bg_task(void *arg)
     }
 
     strlcpy(s_ota_stage, "rebooting", sizeof(s_ota_stage));
-    strlcpy(s_ota_msg, "Verified (SHA-256). Rebooting...", sizeof(s_ota_msg));
+    strlcpy(s_ota_msg, "ECDSA P-256 Verified. Rebooting...", sizeof(s_ota_msg));
     s_ota_ok = true;
     s_ota_done = true;
     s_online_ota_busy = false;
@@ -1498,7 +1554,7 @@ static esp_err_t ota_online_update_handler(httpd_req_t *req)
     strlcpy(s_ota_stage, "starting", sizeof(s_ota_stage));
     strlcpy(s_ota_msg, "Starting Online OTA...", sizeof(s_ota_msg));
 
-    if (xTaskCreate(online_ota_bg_task, "online_ota", 10240, NULL, 5, NULL) != pdPASS) {
+    if (xTaskCreate(online_ota_bg_task, "online_ota", 12288, NULL, 5, NULL) != pdPASS) {
         s_online_ota_busy = false;
         httpd_resp_set_type(req, "application/json");
         httpd_resp_send(req, "{\"ok\":false,\"msg\":\"Failed to start OTA task (low memory)\"}", HTTPD_RESP_USE_STRLEN);
@@ -1576,6 +1632,14 @@ static esp_err_t status_api_handler(httpd_req_t *req)
     char ap_ip_str[20];
     snprintf(ap_ip_str, sizeof(ap_ip_str), IPSTR, IP2STR(&ap_addr));
 
+    const esp_partition_t *run_part = esp_ota_get_running_partition();
+    esp_ota_img_states_t img_state = ESP_OTA_IMG_UNDEFINED;
+    const char *state_str = "unknown";
+    if (run_part && esp_ota_get_state_partition(run_part, &img_state) == ESP_OK) {
+        state_str = (img_state == ESP_OTA_IMG_PENDING_VERIFY) ? "pending_verify" :
+                    (img_state == ESP_OTA_IMG_VALID) ? "valid" : "other";
+    }
+
     cJSON *root = cJSON_CreateObject();
     cJSON_AddBoolToObject(root, "ok", true);
     cJSON_AddStringToObject(root, "version", app_desc->version);
@@ -1585,6 +1649,10 @@ static esp_err_t status_api_handler(httpd_req_t *req)
     cJSON_AddNumberToObject(root, "clients", connect_count);
     cJSON_AddNumberToObject(root, "free_heap", (double)esp_get_free_heap_size());
     cJSON_AddStringToObject(root, "ap_ip", ap_ip_str);
+    cJSON_AddBoolToObject(root, "ota_signed", true);
+    cJSON_AddNumberToObject(root, "ota_sig_rejects", ota_get_sig_rejects());
+    cJSON_AddStringToObject(root, "ota_partition", run_part ? run_part->label : "unknown");
+    cJSON_AddStringToObject(root, "ota_state", state_str);
     char *json = cJSON_PrintUnformatted(root);
     cJSON_Delete(root);
 

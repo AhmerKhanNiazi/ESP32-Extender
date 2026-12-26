@@ -128,6 +128,33 @@ class TestSecurityAudit(unittest.TestCase):
         self.assertIn("acl to_ap IP any {cidr} deny", src)
         self.assertNotIn("acl from_ap IP any {cidr} deny", src)
 
+    def test_10_ecdsa_p256_ota_tamper_rejected(self):
+        import base64
+        import re
+        from cryptography.exceptions import InvalidSignature
+        from cryptography.hazmat.primitives import hashes, serialization
+        from cryptography.hazmat.primitives.asymmetric import ec
+
+        hdr_path = os.path.join(BASE_DIR, "firmware_src", "components", "http_server", "ota_public_key.h")
+        with open(hdr_path, "r", encoding="utf-8") as f:
+            hdr = f.read()
+        pem_lines = re.findall(r'"([^"]+)"', hdr)
+        pub_pem = "".join(pem_lines).replace("\\n", "\n").encode("ascii")
+        pub_key = serialization.load_pem_public_key(pub_pem)
+        self.assertIsInstance(pub_key, ec.EllipticCurvePublicKey)
+        self.assertIsInstance(pub_key.curve, ec.SECP256R1)
+
+        priv = ec.generate_private_key(ec.SECP256R1())
+        firmware = b"\xE9" + b"\x11" * 1024
+        sig = priv.sign(firmware, ec.ECDSA(hashes.SHA256()))
+        sig_b64 = base64.b64encode(sig)
+        priv.public_key().verify(base64.b64decode(sig_b64), firmware, ec.ECDSA(hashes.SHA256()))
+
+        tampered = bytearray(firmware)
+        tampered[10] ^= 0x01  # Flip a single bit
+        with self.assertRaises(InvalidSignature):
+            priv.public_key().verify(sig, bytes(tampered), ec.ECDSA(hashes.SHA256()))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -285,8 +285,8 @@ var inf=document.getElementById('onlineOtaInfo');\
 setSt('onlineOtaStatus','#94A3B8','Checking GitHub release...');\
 fetch('/api/ota-online-check').then(function(r){if(r.status===403)throw new Error('AUTH');return r.json();}).then(function(d){\
 if(!d.ok){setSt('onlineOtaStatus','#F87171',d.msg||'Check failed');return;}\
-inf.textContent='Current: '+d.current_version+' | Online: '+d.online_version+' ('+d.git_hash+')';\
-setSt('onlineOtaStatus',d.update_available?'#60A5FA':'#4ADE80',d.update_available?('Update available: '+d.online_version):('Up to date ('+d.current_version+')'));\
+inf.textContent='Current: '+d.current_version+' | Online: '+d.online_version+' ('+d.git_hash+') · '+(d.signed?'ECDSA P-256 Signed':'UNSIGNED')+' · Blocked: '+(d.sig_rejects||0);\
+setSt('onlineOtaStatus',d.signed?(d.update_available?'#60A5FA':'#4ADE80'):'#FBBF24',d.signed?(d.update_available?('Signed update available: '+d.online_version):('Up to date ('+d.current_version+')')):'Warning: release is unsigned (will be rejected)');\
 }).catch(function(e){setSt('onlineOtaStatus','#F87171',(e&&e.message==='AUTH')?'Session expired — sign in again at /':'Check failed');});\
 }\
 function startOnlineOTA(){\
