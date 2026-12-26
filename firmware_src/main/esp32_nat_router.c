@@ -448,63 +448,6 @@ void * led_status_thread(void * p)
     }
 }
 
-/* Event handlers */
-
-#if CONFIG_ETH_UPLINK
-static void eth_event_handler(void* arg, esp_event_base_t event_base,
-                               int32_t event_id, void* event_data)
-{
-    if (event_base == ETH_EVENT) {
-        if (event_id == ETHERNET_EVENT_CONNECTED) {
-            ESP_LOGI(TAG, "Ethernet link up");
-        } else if (event_id == ETHERNET_EVENT_DISCONNECTED) {
-            ESP_LOGI(TAG, "Ethernet link down");
-            if (vpn_connected) {
-                vpn_disconnect();
-            }
-            ap_connect = false;
-            xEventGroupClearBits(wifi_event_group, WIFI_CONNECTED_BIT);
-        } else if (event_id == ETHERNET_EVENT_START) {
-            ESP_LOGI(TAG, "Ethernet started");
-        }
-    } else if (event_base == IP_EVENT && event_id == IP_EVENT_ETH_GOT_IP) {
-        ip_event_got_ip_t* event = (ip_event_got_ip_t*) event_data;
-        ESP_LOGI(TAG, "ETH got ip:" IPSTR, IP2STR(&event->ip_info.ip));
-        ap_connect = true;
-        my_ip = event->ip_info.ip.addr;
-        delete_portmap_tab();
-        apply_portmap_tab();
-
-        // Copy DNS from ETH to AP (or use the effective override: VPN DNS / ap_dns)
-        esp_netif_dns_info_t dns;
-        const char *eff_dns = effective_ap_dns();
-        if (eff_dns) {
-            dns.ip.u_addr.ip4.addr = esp_ip4addr_aton(eff_dns);
-            dns.ip.type = ESP_IPADDR_TYPE_V4;
-            esp_netif_set_dns_info(wifiAP, ESP_NETIF_DNS_MAIN, &dns);
-            ESP_LOGI(TAG, "AP DNS set to %s", eff_dns);
-        } else if (esp_netif_get_dns_info(ethNetif, ESP_NETIF_DNS_MAIN, &dns) == ESP_OK) {
-            esp_netif_set_dns_info(wifiAP, ESP_NETIF_DNS_MAIN, &dns);
-            ESP_LOGI(TAG, "set dns to:" IPSTR, IP2STR(&(dns.ip.u_addr.ip4)));
-        }
-
-        // esp_netif just (re)set netif_default to the uplink on this GOT_IP. If
-        // the VPN is up in route-all mode, restore the tunnel as the default
-        // route so forwarded traffic keeps going through WireGuard across DHCP
-        // lease renewals and uplink reconnects.
-        vpn_reassert_default_route();
-
-        init_byte_counter();
-
-        init_sntp_if_needed();
-        syslog_notify_connected();
-        if (vpn_enabled) {
-            vpn_connect_task_start();
-        }
-        xEventGroupSetBits(wifi_event_group, WIFI_CONNECTED_BIT);
-    }
-}
-
 /* ---- Per-MAC SoftAP Auth Rate Limiter: 3 wrong Wi-Fi password attempts -> 2 min ban ---- */
 #define WIFI_MAX_STRIKES        3
 #define WIFI_BAN_DURATION_US    (2LL * 60 * 1000000)
@@ -619,6 +562,64 @@ uint32_t wifi_get_temp_bans_total(void)
     uint32_t v = s_wifi_temp_bans_total;
     portEXIT_CRITICAL(&s_wifi_strike_lock);
     return v;
+}
+
+
+/* Event handlers */
+
+#if CONFIG_ETH_UPLINK
+static void eth_event_handler(void* arg, esp_event_base_t event_base,
+                               int32_t event_id, void* event_data)
+{
+    if (event_base == ETH_EVENT) {
+        if (event_id == ETHERNET_EVENT_CONNECTED) {
+            ESP_LOGI(TAG, "Ethernet link up");
+        } else if (event_id == ETHERNET_EVENT_DISCONNECTED) {
+            ESP_LOGI(TAG, "Ethernet link down");
+            if (vpn_connected) {
+                vpn_disconnect();
+            }
+            ap_connect = false;
+            xEventGroupClearBits(wifi_event_group, WIFI_CONNECTED_BIT);
+        } else if (event_id == ETHERNET_EVENT_START) {
+            ESP_LOGI(TAG, "Ethernet started");
+        }
+    } else if (event_base == IP_EVENT && event_id == IP_EVENT_ETH_GOT_IP) {
+        ip_event_got_ip_t* event = (ip_event_got_ip_t*) event_data;
+        ESP_LOGI(TAG, "ETH got ip:" IPSTR, IP2STR(&event->ip_info.ip));
+        ap_connect = true;
+        my_ip = event->ip_info.ip.addr;
+        delete_portmap_tab();
+        apply_portmap_tab();
+
+        // Copy DNS from ETH to AP (or use the effective override: VPN DNS / ap_dns)
+        esp_netif_dns_info_t dns;
+        const char *eff_dns = effective_ap_dns();
+        if (eff_dns) {
+            dns.ip.u_addr.ip4.addr = esp_ip4addr_aton(eff_dns);
+            dns.ip.type = ESP_IPADDR_TYPE_V4;
+            esp_netif_set_dns_info(wifiAP, ESP_NETIF_DNS_MAIN, &dns);
+            ESP_LOGI(TAG, "AP DNS set to %s", eff_dns);
+        } else if (esp_netif_get_dns_info(ethNetif, ESP_NETIF_DNS_MAIN, &dns) == ESP_OK) {
+            esp_netif_set_dns_info(wifiAP, ESP_NETIF_DNS_MAIN, &dns);
+            ESP_LOGI(TAG, "set dns to:" IPSTR, IP2STR(&(dns.ip.u_addr.ip4)));
+        }
+
+        // esp_netif just (re)set netif_default to the uplink on this GOT_IP. If
+        // the VPN is up in route-all mode, restore the tunnel as the default
+        // route so forwarded traffic keeps going through WireGuard across DHCP
+        // lease renewals and uplink reconnects.
+        vpn_reassert_default_route();
+
+        init_byte_counter();
+
+        init_sntp_if_needed();
+        syslog_notify_connected();
+        if (vpn_enabled) {
+            vpn_connect_task_start();
+        }
+        xEventGroupSetBits(wifi_event_group, WIFI_CONNECTED_BIT);
+    }
 }
 
 static void wifi_ap_event_handler(void* arg, esp_event_base_t event_base,
