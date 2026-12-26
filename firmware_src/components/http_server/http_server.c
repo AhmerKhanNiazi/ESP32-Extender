@@ -3996,6 +3996,7 @@ static esp_err_t setup_get_handler(httpd_req_t *req)
         safe_ap_ssid, safe_ssid, (strlen(passwd) == 0) ? "checked" : "");
 #endif
     SEND_CHUNK(req, section, HTTPD_RESP_USE_STRLEN);
+    SEND_CHUNK(req, UI_SHELL_BODY_END "</body></html>", HTTPD_RESP_USE_STRLEN);
 
     SEND_CHUNK(req, NULL, 0);
     return ESP_OK;

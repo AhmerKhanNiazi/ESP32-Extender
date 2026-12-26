@@ -42,7 +42,5 @@ setTimeout(function(){ var pt=setInterval(function(){ fetch('/api/status',{cache
 <div style='margin-top: 24px; display: flex; gap: 12px; justify-content: center;'>\
 <a href='/scan' class='nav-link' style='padding: 8px 16px; display: inline-flex; align-items: center;'>WiFi Scan</a>\
 <a href='/' class='nav-link' style='padding: 8px 16px; display: inline-flex; align-items: center;'>Overview</a>\
-</div>" UI_SHELL_BODY_END "\
-</body>\
-</html>"
+</div>"
 #endif /* !CONFIG_ETH_UPLINK */
