@@ -30,20 +30,14 @@ document.getElementById('dhcp_mac').scrollIntoView({behavior: 'smooth', block: '
 <h1>Port Mappings &amp; DHCP</h1>"
 
 /* After error modal, before logout section */
-#define MAPPINGS_CHUNK_MID1 "\
-<div id='container'>\
-<div style='display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem;'>\
-<div style='display: flex; align-items: center;'>\
-<a href='/' style='display: inline-block; margin-right: 1rem;'><img src='/favicon.png' alt='Home' style='width: 64px; height: 64px; border: none;'></a>\
-<h1 style='margin: 0;'>Mappings</h1>\
-</div>"
+#define MAPPINGS_CHUNK_MID1 "<div class='hdr-row'><span></span>"
 
 /* After logout section, before clients tbody */
 #define MAPPINGS_CHUNK_MID2 "\
 </div>\
 <div class='section'>\
 <h2>Connected Clients</h2>\
-<table class='data-table'>\
+<div class='table-scroll'><table class='data-table'>\
 <thead>\
 <tr>\
 <th>MAC Address</th>\
@@ -60,7 +54,7 @@ document.getElementById('dhcp_mac').scrollIntoView({behavior: 'smooth', block: '
 </div>\
 <div class='section'>\
 <h2>Connected Clients</h2>\
-<table class='data-table'>\
+<div class='table-scroll'><table class='data-table'>\
 <thead>\
 <tr>\
 <th>MAC Address</th>\
@@ -74,7 +68,7 @@ document.getElementById('dhcp_mac').scrollIntoView({behavior: 'smooth', block: '
 /* After clients tbody, before dhcp tbody */
 #define MAPPINGS_CHUNK_MID3 "\
 </tbody>\
-</table>\
+</table></div>\
 </div>\
 <div class='section'>\
 <h2>DHCP Reservations</h2>"
@@ -95,7 +89,7 @@ Allow only known clients</label> \
 </form>"
 
 #define MAPPINGS_CHUNK_MID3B "\
-<table class='data-table'>\
+<div class='table-scroll'><table class='data-table'>\
 <thead>\
 <tr>\
 <th>MAC Address</th>\
@@ -109,15 +103,15 @@ Allow only known clients</label> \
 /* After dhcp tbody, before portmap tbody */
 #define MAPPINGS_CHUNK_MID4 "\
 </tbody>\
-</table>\
+</table></div>\
 <h2>Add DHCP Reservation</h2>\
 <form action='/mappings' method='GET'>\
 <table>\
 <tr><td>MAC Address</td><td><input type='text' name='dhcp_mac' id='dhcp_mac' placeholder='AA:BB:CC:DD:EE:FF'/></td></tr>\
 <tr><td>IP Address</td><td><input type='text' name='dhcp_ip' id='dhcp_ip' placeholder='192.168.4.100'/></td></tr>\
 <tr><td>Name (optional)</td><td><input type='text' name='dhcp_name' id='dhcp_name' placeholder='My Device'/></td></tr>\
-<tr><td></td><td><input type='submit' name='dhcp_action' value='Add Reservation' class='ok-button'/>\
-<input type='submit' name='dhcp_action' value='Block' class='red-button' style='width:100%;padding:0.75rem 1.5rem;font-size:0.95rem;border-radius:8px;margin-top:0.5rem;' onclick=\"document.getElementById('dhcp_ip').value='0.0.0.0';\"/></td></tr>\
+<tr><td></td><td><input type='submit' name='dhcp_action' value='Add Reservation' class='ok-button' style='width:100%;'/>\
+<input type='submit' name='dhcp_action' value='Block' class='red-button' style='width:100%;margin-top:8px;' onclick=\"if(!confirm('Block this MAC address by assigning 0.0.0.0?'))return false;document.getElementById('dhcp_ip').value='0.0.0.0';\"/></td></tr>\
 </table>\
 </form>\
 </div>"
@@ -125,7 +119,7 @@ Allow only known clients</label> \
 #define MAPPINGS_CHUNK_PORTFWD_HEAD "\
 <div class='section'>\
 <h2>Port Forwarding</h2>\
-<table class='data-table' style='table-layout:fixed;'>\
+<div class='table-scroll'><table class='data-table'>\
 <thead>\
 <tr>\
 <th>Interface</th>\
@@ -147,7 +141,7 @@ Allow only known clients</label> \
 /* After portmap tbody to end */
 #define MAPPINGS_CHUNK_PORTFWD_TAIL "\
 </tbody>\
-</table>\
+</table></div>\
 <h2>Add Port Forwards</h2>\
 <form action='/mappings' method='GET'>\
 <table>\

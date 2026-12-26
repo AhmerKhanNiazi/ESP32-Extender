@@ -22,7 +22,7 @@
 <h2>Add ACL Rule</h2>\
 <form action='/firewall' method='GET'>\
 <table class='form-table'>\
-<tr><td>Direction</td><td><select name='acl_list'>\
+<tr><td>Direction <span class='help-pop'><button type='button' class='help-q' aria-label='Help'>?</button><span class='help-tip'>to_ap filters traffic from connected clients toward the ESP32 or LAN. from_ap filters traffic sent by ESP32 out to clients (keep clear for DHCP).</span></span></td><td><select name='acl_list'>\
 <option value='0'>Internet to ESP (to_esp)</option>\
 <option value='1'>ESP to Internet (from_esp)</option>\
 <option value='2'>Clients to ESP (to_ap)</option>\

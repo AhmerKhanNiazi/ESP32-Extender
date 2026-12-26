@@ -112,7 +112,7 @@ setTimeout(function(){ var pt=setInterval(function(){ fetch('/api/status',{cache
 
 /* Static IP section - uses %s for: static_ip, subnet_mask, gateway */
 #define CONFIG_CHUNK_STATIC "\
-<h2>Static IP Settings</h2>\
+<details class='acc'><summary>Static IP Settings (Optional)</summary>\
 <form action='' method='GET'>\
 <table>\
 <tr><td>Static IP</td><td><input type='text' name='staticip' value='%s' placeholder='192.168.1.100'/></td></tr>\
@@ -121,11 +121,11 @@ setTimeout(function(){ var pt=setInterval(function(){ fetch('/api/status',{cache
 <tr><td></td><td><input type='submit' value='Save &amp; Reboot' class='ok-button'/></td></tr>\
 </table>\
 <small>Leave empty for DHCP</small>\
-</form>"
+</form></details>"
 
 /* Remote Console section (SSH) - uses: rc_en_chk, rc_dis_chk, rc_color, rc_status, rc_kick, rc_port, rc_ap_chk, rc_sta_chk, rc_vpn_chk, rc_timeout, rc_fp */
 #define CONFIG_CHUNK_RC "\
-<h2>Remote Console</h2>\
+<details class='acc'><summary>Remote Console (SSH)</summary>\
 <form action='' method='GET'>\
 <input type='hidden' name='rc_save' value='1'/>\
 <table>\
@@ -144,11 +144,11 @@ setTimeout(function(){ var pt=setInterval(function(){ fetch('/api/status',{cache
 <tr><td>SSH Host Key</td><td><code style='font-size: 0.8rem; word-break: break-all;'>%s</code></td></tr>\
 <tr><td></td><td><input type='submit' value='Save' class='ok-button'/></td></tr>\
 </table>\
-</form>"
+</form></details>"
 
 /* PCAP section - uses: pcap_off/acl/promisc_sel, pcap_color, pcap_status, captured, dropped, snaplen, sta_ip */
 #define CONFIG_CHUNK_PCAP "\
-<h2>PCAP Packet Capture</h2>\
+<details class='acc'><summary>PCAP Packet Capture</summary>\
 <form action='' method='GET'>\
 <input type='hidden' name='pcap_save' value='1'/>\
 <table>\
@@ -165,17 +165,17 @@ setTimeout(function(){ var pt=setInterval(function(){ fetch('/api/status',{cache
 <tr><td></td><td><input type='submit' value='Save' class='ok-button'/></td></tr>\
 </table>\
 <small>Connect using: nc %s 19000 | wireshark -k -i -</small>\
-</form>"
+</form></details>"
 
 /* Antenna switch section - uses: ant_gpio, ant_en, sel_onboard, sel_external,
    status_color, status_text */
 #define CONFIG_CHUNK_ANT "\
-<h2>Antenna Switch</h2>\
+<details class='acc'><summary>Antenna Switch (Advanced)</summary>\
 <form action='' method='GET'>\
 <input type='hidden' name='ant_save' value='1'/>\
 <table>\
-<tr><td>Control GPIO</td><td><input type='number' name='ant_gpio' value='%d' min='-1' max='63' style='width: 100px;'/> <span style='color:#888;font-size:0.85rem;'>-1 = disabled</span></td></tr>\
-<tr><td>Enable GPIO</td><td><input type='number' name='ant_en' value='%d' min='-1' max='63' style='width: 100px;'/> <span style='color:#888;font-size:0.85rem;'>optional, held low (-1 = none)</span></td></tr>\
+<tr><td>Control GPIO</td><td><input type='number' name='ant_gpio' value='%d' min='-1' max='63' style='width: 100px;'/> <span style='color:#94A3B8;font-size:12.5px;'>-1 = disabled</span></td></tr>\
+<tr><td>Enable GPIO</td><td><input type='number' name='ant_en' value='%d' min='-1' max='63' style='width: 100px;'/> <span style='color:#94A3B8;font-size:12.5px;'>optional, held low (-1 = none)</span></td></tr>\
 <tr><td>Antenna</td><td><select name='ant_sel'>\
 <option value='0' %s>On-board</option>\
 <option value='1' %s>External</option>\
@@ -184,7 +184,7 @@ setTimeout(function(){ var pt=setInterval(function(){ fetch('/api/status',{cache
 <tr><td></td><td><input type='submit' value='Save' class='ok-button'/></td></tr>\
 </table>\
 <small>" ANTENNA_BOARD_HINT " Applied immediately, no reboot needed.</small>\
-</form>"
+</form></details>"
 
 /* Device management and footer */
 #define CONFIG_CHUNK_TAIL "\
@@ -207,8 +207,8 @@ setTimeout(function(){ var pt=setInterval(function(){ fetch('/api/status',{cache
 <div id='onlineOtaStatus' style='margin-top:0.5rem;font-size:0.88rem;'></div>\
 </td></tr>\
 <tr><td>Upload</td><td>\
-<label style='display:inline-block;padding:0.6rem 1rem;background:#171A1F;border:1px solid rgba(255,255,255,0.10);border-radius:8px;color:#e0e0e0;font-size:0.9rem;cursor:pointer;transition:all 0.3s;margin-bottom:0.5rem;'>\
-<input type='file' id='otaFile' accept='.bin' style='display:none;'/>\
+<label class='file-btn'>\
+<input type='file' id='otaFile' accept='.bin' style='position:absolute;width:1px;height:1px;opacity:0;'/>\
 <span id='otaFileName'>Choose .bin file...</span>\
 </label><br/>\
 <button type='button' onclick='uploadOTA()' class='ok-button'>Upload Firmware</button>\
@@ -229,8 +229,8 @@ setTimeout(function(){ var pt=setInterval(function(){ fetch('/api/status',{cache
 </td></tr>\
 <tr><td>Import</td><td>\
 <input type='password' id='impPass' placeholder='Passphrase (if encrypted)' style='width:100%;margin-bottom:0.4rem;background:#171A1F;border:1px solid rgba(255,255,255,0.10);border-radius:8px;color:#e0e0e0;padding:0.6rem;font-size:0.9rem;box-sizing:border-box;'/><br/>\
-<label style='display:inline-block;padding:0.6rem 1rem;background:#171A1F;border:1px solid rgba(255,255,255,0.10);border-radius:8px;color:#e0e0e0;font-size:0.9rem;cursor:pointer;transition:all 0.3s;margin-bottom:0.5rem;'>\
-<input type='file' id='cfgFile' accept='.json' style='display:none;'/>\
+<label class='file-btn'>\
+<input type='file' id='cfgFile' accept='.json' style='position:absolute;width:1px;height:1px;opacity:0;'/>\
 <span id='cfgFileName'>Choose file...</span>\
 </label><br/>\
 <button type='button' onclick='uploadConfig()' class='ok-button'>Read Config</button>\
@@ -240,28 +240,30 @@ setTimeout(function(){ var pt=setInterval(function(){ fetch('/api/status',{cache
 <h3 style='font-size:1rem;color:#aaa;margin:1.5rem 0 0.5rem;'>Reboot</h3>\
 <form action='' method='GET'>\
 <table>\
-<tr><td>Device</td><td><input type='submit' name='reset' value='Reboot Now' class='red-button'/></td></tr>\
+<tr><td>Device</td><td><input type='submit' name='reset' value='Reboot Now' class='red-button' onclick='return confirm(\"Reboot the ESP32 now? Connected clients will briefly disconnect.\");'/></td></tr>\
 </table>\
 </form>\
 </div>\
 <div id='rebootScreen' style='display:none;text-align:center;padding:2rem 0;'>\
-<h2 style='color:#4caf50;margin-bottom:1rem;' id='rebootTitle'>Success</h2>\
-<p style='font-size:1.1rem;margin-bottom:0.5rem;' id='rebootMsg'>The device is rebooting...</p>\
-<p style='font-size:1.5rem;font-weight:bold;color:#3B82F6;' id='countdown'></p>\
-<p style='color:#888;font-size:0.9rem;'>Redirecting to home page...</p>\
+<h2 style='color:#4ADE80;margin-bottom:1rem;border:none;' id='rebootTitle'>Success</h2>\
+<p style='font-size:1.05rem;margin-bottom:0.5rem;' id='rebootMsg'>The device is rebooting...</p>\
+<p style='font-size:1.5rem;font-weight:bold;color:#FAFAFA;' id='countdown'></p>\
+<p style='color:#94A3B8;font-size:0.9rem;'>Waiting for device to reconnect...</p>\
 </div>\
 <script>\
+function setSt(id,col,msg){var el=document.getElementById(id);if(!el)return;el.style.color=col;el.textContent=msg;}\
 document.getElementById('otaFile').addEventListener('change',function(){document.getElementById('otaFileName').textContent=this.files[0]?this.files[0].name:'Choose .bin file...';});\
 function uploadOTA(){\
 var f=document.getElementById('otaFile').files[0];\
-if(!f){document.getElementById('otaStatus').textContent='Select a firmware file first.';return;}\
-if(!f.name.endsWith('.bin')){document.getElementById('otaStatus').innerHTML='<span style=\"color:#ff5252;\">Please select a .bin file</span>';return;}\
-document.getElementById('otaStatus').textContent='Uploading...';\
+if(!f){setSt('otaStatus','#94A3B8','Select a firmware file first.');return;}\
+if(!f.name.endsWith('.bin')){setSt('otaStatus','#F87171','Please select a .bin file');return;}\
+setSt('otaStatus','#94A3B8','Uploading...');\
 document.getElementById('otaBar').style.display='block';\
 var xhr=new XMLHttpRequest();\
 xhr.open('POST','/api/ota-upload',true);\
-xhr.upload.onprogress=function(e){if(e.lengthComputable){var pct=Math.round(e.loaded/e.total*100);document.getElementById('otaBarFill').style.width=pct+'%';document.getElementById('otaStatus').textContent='Uploading... '+pct+'%';}};\
+xhr.upload.onprogress=function(e){if(e.lengthComputable){var pct=Math.round(e.loaded/e.total*100);document.getElementById('otaBarFill').style.width=pct+'%';setSt('otaStatus','#CBD5E1','Uploading... '+pct+'%');}};\
 xhr.onload=function(){\
+if(xhr.status===403){document.getElementById('otaBar').style.display='none';setSt('otaStatus','#F87171','Session expired — sign in again at /');return;}\
 try{var d=JSON.parse(xhr.responseText);\
 if(d.ok){\
 document.getElementById('mainContent').style.display='none';\
@@ -272,41 +274,36 @@ var c=18;var el=document.getElementById('countdown');\
 var t=setInterval(function(){c--;if(c>0){el.textContent=c;}else{el.textContent='...';fetch('/api/status',{cache:'no-store'}).then(function(r){if(r.ok){clearInterval(t);window.location.href='/';}}).catch(function(){});}},1000);\
 }else{\
 document.getElementById('otaBarFill').style.width='0';document.getElementById('otaBar').style.display='none';\
-document.getElementById('otaStatus').innerHTML='<span style=\"color:#ff5252;\">'+d.msg+'</span>';\
-}}catch(e){document.getElementById('otaStatus').innerHTML='<span style=\"color:#ff5252;\">Upload failed</span>';}\
+setSt('otaStatus','#F87171',d.msg||'Upload failed');\
+}}catch(e){setSt('otaStatus','#F87171','Upload failed');}\
 };\
-xhr.onerror=function(){document.getElementById('otaStatus').innerHTML='<span style=\"color:#ff5252;\">Connection error</span>';};\
+xhr.onerror=function(){setSt('otaStatus','#F87171','Connection error');};\
 xhr.send(f);\
 }\
 function checkOnlineOTA(){\
-var st=document.getElementById('onlineOtaStatus');\
 var inf=document.getElementById('onlineOtaInfo');\
-st.style.color='#94A3B8';\
-st.textContent='Checking GitHub release...';\
-fetch('/api/ota-online-check').then(function(r){return r.json();}).then(function(d){\
-if(!d.ok){st.style.color='#EF4444';st.textContent=d.msg||'Check failed';return;}\
+setSt('onlineOtaStatus','#94A3B8','Checking GitHub release...');\
+fetch('/api/ota-online-check').then(function(r){if(r.status===403)throw new Error('AUTH');return r.json();}).then(function(d){\
+if(!d.ok){setSt('onlineOtaStatus','#F87171',d.msg||'Check failed');return;}\
 inf.textContent='Current: '+d.current_version+' | Online: '+d.online_version+' ('+d.git_hash+')';\
-st.style.color=d.update_available?'#3B82F6':'#10B981';\
-st.textContent=d.update_available?('Update available: '+d.online_version):('Up to date ('+d.current_version+')');\
-}).catch(function(){st.style.color='#EF4444';st.textContent='Check failed';});\
+setSt('onlineOtaStatus',d.update_available?'#60A5FA':'#4ADE80',d.update_available?('Update available: '+d.online_version):('Up to date ('+d.current_version+')'));\
+}).catch(function(e){setSt('onlineOtaStatus','#F87171',(e&&e.message==='AUTH')?'Session expired — sign in again at /':'Check failed');});\
 }\
 function startOnlineOTA(){\
 var btn=document.getElementById('btnOnlineUpd');\
-var st=document.getElementById('onlineOtaStatus');\
 var bar=document.getElementById('onlineOtaBar');\
 var fill=document.getElementById('onlineOtaFill');\
 btn.disabled=true;\
 bar.style.display='block';fill.style.width='6px';\
-st.style.color='#94A3B8';\
-st.textContent='Starting Online OTA...';\
-fetch('/api/ota-online-update',{method:'POST'}).then(function(r){return r.json();}).then(function(d){\
-if(!d.ok){btn.disabled=false;bar.style.display='none';st.style.color='#EF4444';st.textContent=d.msg||'Failed to start';return;}\
+setSt('onlineOtaStatus','#94A3B8','Starting Online OTA...');\
+fetch('/api/ota-online-update',{method:'POST'}).then(function(r){if(r.status===403)throw new Error('AUTH');return r.json();}).then(function(d){\
+if(!d.ok){btn.disabled=false;bar.style.display='none';setSt('onlineOtaStatus','#F87171',d.msg||'Failed to start');return;}\
 var poller=setInterval(function(){\
-fetch('/api/ota-online-status',{cache:'no-store'}).then(function(r){return r.json();}).then(function(p){\
+fetch('/api/ota-online-status',{cache:'no-store'}).then(function(r){if(r.status===403){clearInterval(poller);throw new Error('AUTH');}return r.json();}).then(function(p){\
 if(!p.ok)return;\
 var pct=p.pct||0;\
 fill.style.width=Math.max(4,pct)+'px';\
-if(p.total>0){fill.style.width=pct+'\\x25';st.textContent=p.msg+' ('+pct+'\\x25 · '+Math.round(p.written/1024)+'/'+Math.round(p.total/1024)+' KB)';}else{st.textContent=p.msg;}\
+if(p.total>0){fill.style.width=pct+'\\x25';setSt('onlineOtaStatus','#CBD5E1',p.msg+' ('+pct+'\\x25 · '+Math.round(p.written/1024)+'/'+Math.round(p.total/1024)+' KB)');}else{setSt('onlineOtaStatus','#CBD5E1',p.msg);}\
 if(p.done){\
 clearInterval(poller);\
 if(p.success){\
@@ -318,19 +315,20 @@ document.getElementById('rebootMsg').textContent='Verified & installed. Rebootin
 var c=18;var el=document.getElementById('countdown');\
 var t=setInterval(function(){c--;if(c>0){el.textContent=c;}else{el.textContent='...';fetch('/api/status',{cache:'no-store'}).then(function(r){if(r.ok){clearInterval(t);window.location.href='/';}}).catch(function(){});}},1000);\
 }else{\
-btn.disabled=false;bar.style.display='none';st.style.color='#EF4444';st.textContent=p.msg||'Online OTA failed';\
+btn.disabled=false;bar.style.display='none';setSt('onlineOtaStatus','#F87171',p.msg||'Online OTA failed');\
 }\
 }\
-}).catch(function(){});\
+}).catch(function(e){if(e&&e.message==='AUTH'){btn.disabled=false;bar.style.display='none';setSt('onlineOtaStatus','#F87171','Session expired — sign in again at /');}});\
 },600);\
-}).catch(function(){btn.disabled=false;bar.style.display='none';st.style.color='#EF4444';st.textContent='Online OTA error';});\
+}).catch(function(e){btn.disabled=false;bar.style.display='none';setSt('onlineOtaStatus','#F87171',(e&&e.message==='AUTH')?'Session expired — sign in again at /':'Online OTA error');});\
 }\
 document.getElementById('cfgFile').addEventListener('change',function(){document.getElementById('cfgFileName').textContent=this.files[0]?this.files[0].name:'Choose file...';});\
 function downloadConfig(){\
 var pass=document.getElementById('expPass').value;\
-document.getElementById('exportStatus').textContent='Downloading...';\
+setSt('exportStatus','#94A3B8','Downloading...');\
 fetch('/api/config-export',{method:'POST',body:JSON.stringify({pass:pass}),headers:{'Content-Type':'application/json'}})\
 .then(function(res){\
+if(res.status===403)throw new Error('AUTH');\
 if(!res.ok){return res.text().then(function(t){throw new Error(t);});}\
 var cd=res.headers.get('Content-Disposition')||'';\
 var fn='esp32_nat_config.json';\
@@ -344,21 +342,21 @@ var a=document.createElement('a');\
 a.href=url;a.download=obj.fn;\
 document.body.appendChild(a);a.click();\
 setTimeout(function(){URL.revokeObjectURL(url);a.remove();},100);\
-document.getElementById('exportStatus').textContent=pass?'Downloaded (encrypted).':'Downloaded (plain).';\
+setSt('exportStatus','#4ADE80',pass?'Downloaded (encrypted).':'Downloaded (plain).');\
 })\
-.catch(function(){document.getElementById('exportStatus').innerHTML='<span style=\"color:#ff5252;\">Export failed</span>';});\
+.catch(function(e){setSt('exportStatus','#F87171',(e&&e.message==='AUTH')?'Session expired — sign in again at /':'Export failed');});\
 }\
 function uploadConfig(){\
 var f=document.getElementById('cfgFile').files[0];\
 var pass=document.getElementById('impPass').value;\
-if(!f){document.getElementById('importStatus').textContent='Select a file first.';return;}\
+if(!f){setSt('importStatus','#94A3B8','Select a file first.');return;}\
 var r=new FileReader();\
 r.onload=function(){\
-document.getElementById('importStatus').textContent='Uploading...';\
+setSt('importStatus','#94A3B8','Uploading...');\
 var hdrs={'Content-Type':'application/json'};\
 if(pass)hdrs['X-Config-Pass']=pass;\
 fetch('/api/config-import',{method:'POST',body:r.result,headers:hdrs})\
-.then(function(res){return res.json();})\
+.then(function(res){if(res.status===403)throw new Error('AUTH');return res.json();})\
 .then(function(d){\
 if(d.ok){\
 document.getElementById('mainContent').style.display='none';\
@@ -366,11 +364,11 @@ document.getElementById('rebootScreen').style.display='block';\
 document.getElementById('rebootTitle').textContent='Config Imported';\
 document.getElementById('rebootMsg').textContent='The device is rebooting to apply the new configuration.';\
 var c=5;var el=document.getElementById('countdown');\
-var t=setInterval(function(){c--;el.textContent=c;if(c<=0){clearInterval(t);window.location.href='/';}},1000);\
+var t=setInterval(function(){c--;if(c>0){el.textContent=c;}else{el.textContent='...';fetch('/api/status',{cache:'no-store'}).then(function(r){if(r.ok){clearInterval(t);window.location.href='/';}}).catch(function(){});}},1000);\
 }else{\
-document.getElementById('importStatus').innerHTML='<span style=\"color:#ff5252;\">'+d.msg+'</span>';\
+setSt('importStatus','#F87171',d.msg||'Import failed');\
 }\
-});\
+}).catch(function(e){setSt('importStatus','#F87171',(e&&e.message==='AUTH')?'Session expired — sign in again at /':'Import failed');});\
 };\
 r.readAsText(f);\
 }\
@@ -391,16 +389,16 @@ r.readAsText(f);\
 <label style='margin-right:12px;color:#FAFAFA;'><input type='checkbox' name='web_bind_ap' value='1' %s> AP</label>"
 
 #define CONFIG_CHUNK_DANGER_COMMON_TAIL "\
-<label style='color:#666;'><input type='checkbox' name='web_bind_vpn' value='1' %s> VPN</label>\
+<label style='color:#FAFAFA;'><input type='checkbox' name='web_bind_vpn' value='1' %s> VPN</label>\
 </td></tr>\
 <tr><td></td><td><input type='submit' value='Save' class='red-button' onclick='return confirm(\"Restricting access may lock you out. Continue?\");'/></td></tr>\
 </table>\
 </form>\
-<h3 style='font-size:1rem;color:#cc6600;margin:1.5rem 0 0.5rem;'>Disable Web Interface</h3>\
-<p style='margin-bottom:1rem;color:#666;font-size:0.9rem;'>Disables the web interface completely. Re-enable via console: <code>web_ui enable</code>.</p>\
+<h3 style='font-size:13px;color:#FBBF24;margin:20px 0 6px;'>Disable Web Interface</h3>\
+<p style='margin-bottom:12px;color:#CBD5E1;font-size:12.5px;'>Disables the web interface completely. Re-enable via console: <code>web_ui enable</code>.</p>\
 <form action='' method='GET'>\
 <table>\
-<tr><td style='color:#d32f2f;font-weight:bold;'>Disable</td>\
+<tr><td style='color:#F87171;font-weight:600;'>Disable</td>\
 <td><input type='submit' name='disable_interface' value='Disable' class='red-button' onclick='return confirm(\"Are you sure? The web interface will be disabled and can only be re-enabled via the console.\");'/></td></tr>\
 </table>\
 </form>\
@@ -413,13 +411,13 @@ r.readAsText(f);\
 /* ETH_UPLINK: uplink checkbox labeled "ETH" (maps to RC_BIND_STA / web_bind_sta) */
 #define CONFIG_CHUNK_DANGER \
     CONFIG_CHUNK_DANGER_COMMON_HEAD \
-    "<label style='margin-right:0.8rem;color:#666;'><input type='checkbox' name='web_bind_sta' value='1' %s> ETH</label>" \
+    "<label style='margin-right:12px;color:#FAFAFA;'><input type='checkbox' name='web_bind_sta' value='1' %s> ETH</label>" \
     CONFIG_CHUNK_DANGER_COMMON_TAIL
 #else
 /* STA variant */
 #define CONFIG_CHUNK_DANGER \
     CONFIG_CHUNK_DANGER_COMMON_HEAD \
-    "<label style='margin-right:0.8rem;color:#666;'><input type='checkbox' name='web_bind_sta' value='1' %s> STA</label>" \
+    "<label style='margin-right:12px;color:#FAFAFA;'><input type='checkbox' name='web_bind_sta' value='1' %s> STA</label>" \
     CONFIG_CHUNK_DANGER_COMMON_TAIL
 #endif
 

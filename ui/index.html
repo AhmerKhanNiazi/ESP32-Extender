@@ -13,8 +13,8 @@
     --border: rgba(255,255,255,0.09);
     --border-hover: rgba(255,255,255,0.18);
     --text-primary: #FAFAFA;
-    --text-secondary: #94A3B8;
-    --text-muted: #64748B;
+    --text-secondary: #CBD5E1;
+    --text-muted: #94A3B8;
     --accent: #FAFAFA;
     --accent-fg: #09090B;
     --accent-hover: #E4E4E7;
@@ -42,19 +42,19 @@
     --border: rgba(0,0,0,0.08);
     --border-hover: rgba(0,0,0,0.18);
     --text-primary: #09090B;
-    --text-secondary: #64748B;
-    --text-muted: #64748B;
+    --text-secondary: #475569;
+    --text-muted: #525E70;
     --accent: #18181B;
     --accent-fg: #FAFAFA;
     --accent-hover: #27272A;
-    --brand: #2563EB;
-    --brand-soft: rgba(37,99,235,0.08);
-    --ok: #16A34A;
-    --ok-soft: rgba(22,163,74,0.10);
-    --warn: #D97706;
-    --warn-soft: rgba(217,119,6,0.10);
-    --err: #DC2626;
-    --err-soft: rgba(220,38,38,0.10);
+    --brand: #1D4ED8;
+    --brand-soft: rgba(29,78,216,0.09);
+    --ok: #15803D;
+    --ok-soft: rgba(21,128,61,0.10);
+    --warn: #B45309;
+    --warn-soft: rgba(180,83,9,0.10);
+    --err: #B91C1C;
+    --err-soft: rgba(185,28,28,0.10);
     --shimmer-a: rgba(0,0,0,0.04);
     --shimmer-b: rgba(0,0,0,0.09);
   }
@@ -261,8 +261,8 @@
   }
   .help-btn:hover { border-color: var(--border-hover); color: var(--text-primary); }
   .help-pop {
-    position: absolute; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%);
-    width: 248px; padding: 12px; border-radius: var(--r-inner);
+    position: absolute; bottom: calc(100% + 8px); left: 0;
+    width: 248px; max-width: calc(100vw - 48px); padding: 12px; border-radius: var(--r-inner);
     background: var(--bg-panel); border: 1px solid var(--border-hover);
     font-size: 12px; color: var(--text-secondary); z-index: 50; display: none; font-weight: 400; line-height: 1.5;
   }
@@ -288,8 +288,10 @@
   }
   .op-progress.show { display: flex; }
   .op-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 13px; font-weight: 500; }
-  .op-track { height: 6px; width: 100%; border-radius: 9999px; background: var(--bg-elevated); overflow: hidden; }
-  .op-fill { height: 100%; width: 0%; background: var(--brand); border-radius: 9999px; transition: width 250ms ease; }
+  .op-track { height: 6px; width: 100%; border-radius: 9999px; background: var(--bg-elevated); overflow: hidden; position: relative; }
+  .op-fill { height: 100%; width: 100%; background: var(--brand); border-radius: 9999px; transform-origin: left center; }
+  .op-fill.indet { width: 38%; animation: op-slide 1.15s infinite ease-in-out; }
+  @keyframes op-slide { 0% { transform: translateX(-100%); } 100% { transform: translateX(270%); } }
 
   .view { display: none; flex-direction: column; gap: 24px; }
   .view.active { display: flex; }
@@ -297,8 +299,18 @@
   .toast-stack { position: fixed; right: 24px; bottom: 24px; z-index: 80; display: flex; flex-direction: column; gap: 8px; max-width: 360px; }
   .toast {
     background: var(--bg-panel); color: var(--text-primary); border: 1px solid var(--border-hover);
-    border-left: 3px solid var(--brand); padding: 12px 16px; border-radius: var(--r-inner); font-size: 13px;
+    border-left: 3px solid var(--brand); padding: 10px 12px 10px 14px; border-radius: var(--r-inner);
+    font-size: 13px; display: flex; align-items: center; justify-content: space-between; gap: 10px;
   }
+  .toast-act {
+    border: 1px solid var(--border); background: var(--bg-elevated); color: var(--text-primary);
+    border-radius: 6px; padding: 4px 8px; font-size: 12px; font-weight: 600; cursor: pointer; flex-shrink: 0;
+  }
+  .toast-x {
+    border: 0; background: transparent; color: var(--text-muted); cursor: pointer;
+    min-width: 24px; min-height: 24px; padding: 0; font-size: 15px; line-height: 1; flex-shrink: 0;
+  }
+  .toast-x:hover { color: var(--text-primary); }
   .toast.ok { border-left-color: var(--ok); }
   .toast.err { border-left-color: var(--err); }
 
@@ -315,14 +327,18 @@
   .modal p { margin: 0; color: var(--text-secondary); font-size: 13.5px; }
 
   @media (max-width: 900px) {
-    .app { grid-template-columns: 1fr; }
-    .sidebar { flex-direction: row; align-items: center; flex-wrap: wrap; border-right: 0; border-bottom: 1px solid var(--border); padding: 12px 16px; gap: 8px; }
-    .nav { flex-direction: row; flex-wrap: wrap; }
-    .nav-btn { width: auto; }
-    .sidebar-footer { margin-top: 0; padding-top: 0; border-top: 0; flex-direction: row; margin-left: auto; }
+    .app { grid-template-columns: minmax(0, 1fr); }
+    .sidebar { flex-direction: row; align-items: center; border-right: 0; border-bottom: 1px solid var(--border); padding: 10px 12px; gap: 10px; overflow: hidden; }
+    .brand-sub { display: none; }
+    .nav { flex-direction: row; flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; flex: 1; min-width: 0; gap: 4px; }
+    .nav-btn { width: auto; white-space: nowrap; flex-shrink: 0; padding: 8px 10px; }
+    .sidebar-footer { margin-top: 0; padding-top: 0; border-top: 0; flex-direction: row; flex-shrink: 0; }
+    .eye-btn { width: 40px; height: 40px; right: 2px; }
+    .seg-btn { min-height: 40px; }
     .bento-hero { grid-template-columns: 1fr; }
     .grid-2 { grid-template-columns: 1fr; }
-    .topbar, .content { padding: 16px; }
+    .topbar, .content { padding: 14px 16px; }
+    .toast-stack { left: 16px; right: 16px; bottom: 16px; max-width: none; }
   }
 </style>
 </head>
@@ -677,12 +693,14 @@
     apAuth: "wpa2",
     otaRepo: "AhmerKhanNiazi/ESP32-Extender",
     presets: {},
-    liveEnabled: true,
+    liveEnabled: localStorage.getItem("esp32_live") !== "0",
     liveTimer: null,
     logPaused: false,
     logBuffer: [],
     lastFocused: null,
     confirmAction: null,
+    busy: false,
+    dirty: false,
   };
   const $ = (id) => document.getElementById(id);
   const TITLES = {
@@ -705,12 +723,31 @@
     syncThemeBtn();
   });
 
-  function toast(msg, kind = "") {
+  function toast(msg, kind = "", actionLabel = "", onAction = null) {
     const el = document.createElement("div");
     el.className = "toast " + kind;
-    el.textContent = msg;
+    const span = document.createElement("span");
+    span.textContent = msg;
+    el.appendChild(span);
+    if (actionLabel && onAction) {
+      const ab = document.createElement("button");
+      ab.type = "button";
+      ab.className = "toast-act";
+      ab.textContent = actionLabel;
+      ab.addEventListener("click", () => { onAction(); el.remove(); });
+      el.appendChild(ab);
+    }
+    const xb = document.createElement("button");
+    xb.type = "button";
+    xb.className = "toast-x";
+    xb.setAttribute("aria-label", "Dismiss notification");
+    xb.textContent = "×";
+    xb.addEventListener("click", () => el.remove());
+    el.appendChild(xb);
     $("toastStack").appendChild(el);
-    setTimeout(() => el.remove(), 3800);
+    let timer = setTimeout(() => el.remove(), 4200);
+    el.addEventListener("mouseenter", () => clearTimeout(timer));
+    el.addEventListener("mouseleave", () => { timer = setTimeout(() => el.remove(), 2200); });
   }
 
   function appendLog(text) {
@@ -767,10 +804,20 @@
     document.querySelectorAll(".nav-btn").forEach((b) => b.classList.toggle("active", b.dataset.view === name));
     document.querySelectorAll(".view").forEach((v) => v.classList.toggle("active", v.id === "view-" + name));
     $("pageTitle").textContent = TITLES[name] || "Workbench";
-    try { localStorage.setItem("wb_view", name); } catch {}
+    try { localStorage.setItem("esp32_view", name); } catch {}
   }
   document.querySelectorAll(".nav-btn").forEach((b) => b.addEventListener("click", () => showView(b.dataset.view)));
-  try { const sv = localStorage.getItem("wb_view"); if (sv && $("view-" + sv)) showView(sv); } catch {}
+  try {
+    const sv = localStorage.getItem("esp32_view") || localStorage.getItem("wb_view");
+    if (sv && $("view-" + sv)) showView(sv);
+  } catch {}
+  $("liveToggleBtn").textContent = state.liveEnabled ? "Pause Live" : "Resume Live";
+  document.querySelectorAll("#view-setup input, #view-security input").forEach((inp) => {
+    inp.addEventListener("input", () => { state.dirty = true; });
+  });
+  window.addEventListener("beforeunload", (e) => {
+    if (state.dirty) { e.preventDefault(); e.returnValue = ""; }
+  });
 
   document.querySelectorAll("[data-auth]").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -835,10 +882,23 @@
     }
   });
 
+  const LOCK_IDS = ["applyBtn", "readStatusBtn", "readStatusBtn2", "flashBtn", "pushOtaBtn", "downloadOtaBtn", "checkOtaBtn", "probeBtn", "refreshBtn"];
+  function setGlobalBusy(on) {
+    state.busy = on;
+    LOCK_IDS.forEach((id) => {
+      const el = $(id);
+      if (!el) return;
+      el.disabled = on;
+      if (on) el.setAttribute("title", "Another operation is currently in progress");
+      else el.removeAttribute("title");
+    });
+  }
+
   async function withBusy(btn, busyText, fn, opStages) {
+    if (state.busy) { toast("Another operation is already in progress.", "err"); return; }
     const orig = btn.innerHTML;
-    btn.disabled = true;
-    btn.innerHTML = `<span class="skeleton" style="width:16px;height:16px;border-radius:9999px"></span><span>${busyText}</span>`;
+    setGlobalBusy(true);
+    btn.textContent = busyText;
     const prog = $("opProgress");
     const fill = $("opFill");
     const lbl = $("opLabel");
@@ -847,26 +907,24 @@
     if (opStages) {
       prog.classList.add("show");
       lbl.textContent = opStages[0] || busyText;
-      fill.style.width = "18%";
+      fill.classList.add("indet");
       meta.textContent = "0s";
       timer = setInterval(() => {
         const sec = Math.floor((Date.now() - t0) / 1000);
-        meta.textContent = `${sec}s`;
-        const cur = parseInt(fill.style.width, 10) || 18;
-        if (cur < 88) fill.style.width = `${Math.min(88, cur + 7)}%`;
+        meta.textContent = `${sec}s elapsed`;
         if (opStages[1] && sec >= 2) lbl.textContent = opStages[1];
         if (opStages[2] && sec >= 6) lbl.textContent = opStages[2];
       }, 900);
     }
     try {
       const res = await fn();
-      if (opStages) { fill.style.width = "100%"; lbl.textContent = "Completed"; }
+      if (opStages) { fill.classList.remove("indet"); lbl.textContent = "Completed"; }
       return res;
     } finally {
       if (timer) clearInterval(timer);
-      if (opStages) setTimeout(() => { prog.classList.remove("show"); fill.style.width = "0%"; }, 1400);
-      btn.disabled = false;
+      if (opStages) setTimeout(() => { prog.classList.remove("show"); fill.classList.remove("indet"); }, 1200);
       btn.innerHTML = orig;
+      setGlobalBusy(false);
     }
   }
 
@@ -901,29 +959,36 @@
     $("otaSha").textContent = `SHA-256: ${fw.sha256}`;
   }
 
-  function renderLiveTelemetry(live) {
+  function setBadge(cls, text) {
     const badge = $("liveBadge");
+    badge.className = cls;
+    badge.textContent = "";
+    const dot = document.createElement("span");
+    dot.className = "dot";
+    const sp = document.createElement("span");
+    sp.textContent = text;
+    badge.appendChild(dot);
+    badge.appendChild(sp);
+  }
+
+  function renderLiveTelemetry(live) {
     if (live.source === "wifi") {
-      badge.className = "pill ok tnum";
-      badge.innerHTML = `<span class="dot"></span><span>Live · Wi-Fi (${live.host})</span>`;
+      setBadge("pill ok tnum", `Live · Wi-Fi (${live.host})`);
       $("hwLed").classList.add("on");
       $("hwSub").textContent = `Connected over Wi-Fi (${live.host})`;
       hideBanner();
     } else if (live.source === "usb") {
-      badge.className = "pill ok tnum";
-      badge.innerHTML = `<span class="dot"></span><span>Live · USB (${live.port})</span>`;
+      setBadge("pill ok tnum", `Live · USB (${live.port})`);
       $("hwLed").classList.add("on");
       $("hwSub").textContent = `Connected over USB (${live.port})`;
       hideBanner();
     } else if (live.source === "wifi-legacy") {
-      badge.className = "pill warn tnum";
-      badge.innerHTML = `<span class="dot"></span><span>Wi-Fi (${live.host})</span>`;
+      setBadge("pill warn tnum", `Wi-Fi (${live.host})`);
       $("hwLed").classList.add("on");
       $("hwSub").textContent = `Legacy firmware (${live.host})`;
       hideBanner();
     } else {
-      badge.className = "pill err tnum";
-      badge.innerHTML = `<span class="dot"></span><span>Disconnected</span>`;
+      setBadge("pill err tnum", "Disconnected");
       $("hwLed").classList.remove("on");
       $("hwSub").textContent = "Device offline";
       showBanner("empty", "No ESP32 detected over Wi-Fi or USB. Connect your ESP32 via USB or join its Wi-Fi AP.", "Retry", pollLive);
@@ -1013,6 +1078,7 @@
 
   $("liveToggleBtn").addEventListener("click", () => {
     state.liveEnabled = !state.liveEnabled;
+    try { localStorage.setItem("esp32_live", state.liveEnabled ? "1" : "0"); } catch {}
     $("liveToggleBtn").textContent = state.liveEnabled ? "Pause Live" : "Resume Live";
     if (state.liveEnabled) pollLive();
   });
@@ -1042,6 +1108,7 @@
       };
       const res = await api("/api/serial/configure", { method: "POST", body: JSON.stringify(payload) });
       appendLog(res.log);
+      state.dirty = false;
       $("otaHost").value = payload.ap_ip || "192.168.4.1";
       $("hwNodeIp").textContent = $("otaHost").value;
       toast("Configuration applied and device restarted.", "ok");
@@ -1061,8 +1128,7 @@
           body: JSON.stringify({ port: $("portSelect").value || null }),
         });
         appendLog(`=== ${res.port} ===\n${res.raw_status}\n${res.raw_config}\n${res.raw_ota}`);
-        showView("flash");
-        toast("Device configuration loaded.", "ok");
+        toast("Device configuration loaded into console.", "ok", "View Log", () => showView("flash"));
       } catch (err) {
         toast(err.message, "err");
       }
@@ -1179,11 +1245,12 @@
     const rf = document.getElementById("rfBg");
     if (rf && rf.getContext) {
       const ctx = rf.getContext("2d");
-      let w = 0, h = 0, t = 0;
+      let w = 0, h = 0, t = 0, raf = 0;
       const resizeRf = () => { w = rf.width = window.innerWidth; h = rf.height = window.innerHeight; };
       resizeRf();
       window.addEventListener("resize", resizeRf);
       const drawRf = () => {
+        if (document.hidden) { raf = 0; return; }
         t += 0.012;
         ctx.clearRect(0, 0, w, h);
         const dark = document.documentElement.getAttribute("data-theme") !== "light";
@@ -1191,7 +1258,7 @@
         const cx = w * 0.62, cy = h * 0.36;
         for (let i = 0; i < 6; i++) {
           const r = (t * 34 + i * 62) % 372;
-          const al = Math.max(0, (dark ? 0.18 : 0.09) * (1 - r / 372));
+          const al = Math.max(0, (dark ? 0.16 : 0.08) * (1 - r / 372));
           ctx.beginPath();
           ctx.ellipse(cx, cy, r * 1.4, r * 0.52, -0.15, 0, Math.PI * 2);
           ctx.strokeStyle = `rgba(${rgb},${al.toFixed(3)})`;
@@ -1202,11 +1269,12 @@
           const a = t * 0.3 + j * 0.628;
           ctx.beginPath();
           ctx.arc(cx + Math.cos(a) * (130 + j * 14) * 1.25, cy + Math.sin(a) * (46 + j * 6), 1.6, 0, Math.PI * 2);
-          ctx.fillStyle = `rgba(${rgb},${dark ? "0.20" : "0.10"})`;
+          ctx.fillStyle = `rgba(${rgb},${dark ? "0.18" : "0.09"})`;
           ctx.fill();
         }
-        requestAnimationFrame(drawRf);
+        raf = requestAnimationFrame(drawRf);
       };
+      document.addEventListener("visibilitychange", () => { if (!document.hidden && !raf) drawRf(); });
       drawRf();
     }
   }

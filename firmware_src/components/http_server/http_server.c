@@ -1794,7 +1794,7 @@ static esp_err_t index_get_handler(httpd_req_t *req)
     if (authenticated) {
         SEND_CHUNK(req,
             "<div style='text-align: right; margin-bottom: 0.5rem;'>"
-            "<a href='/?logout=1' style='padding: 0.4rem 1rem; background: rgba(255,82,82,0.15); color: #ff5252; border: 1px solid #ff5252; border-radius: 6px; text-decoration: none; font-size: 0.85rem; font-weight: 500;'>Logout</a>"
+            "<a href='/?logout=1' class='logout-btn'>Logout</a>"
             "</div>", HTTPD_RESP_USE_STRLEN);
     }
 
@@ -1804,7 +1804,7 @@ static esp_err_t index_get_handler(httpd_req_t *req)
     /* Stream AP status rows */
     if (ap_disabled) {
         SEND_CHUNK(req,
-            "<tr><td>AP Interface:</td><td><strong style='color:#ff5252;'>Disabled</strong></td></tr>",
+            "<tr><td>AP Interface:</td><td><strong style='color:#F87171;'>Disabled</strong></td></tr>",
             HTTPD_RESP_USE_STRLEN);
     } else {
         char* safe_ap_ssid = html_escape(ap_ssid);
@@ -1866,11 +1866,11 @@ static esp_err_t index_get_handler(httpd_req_t *req)
     /* Stream VPN status row */
     if (vpn_enabled) {
         if (vpn_is_connected()) {
-            snprintf(row, sizeof(row), "<tr><td>VPN:</td><td><span style='color: #4caf50;'>Connected</span></td></tr>");
+            snprintf(row, sizeof(row), "<tr><td>VPN:</td><td><span style='color: #4ADE80;'>Connected</span></td></tr>");
         } else if (vpn_connected) {
-            snprintf(row, sizeof(row), "<tr><td>VPN:</td><td><span style='color: #ffc107;'>Handshake Pending</span></td></tr>");
+            snprintf(row, sizeof(row), "<tr><td>VPN:</td><td><span style='color: #FBBF24;'>Handshake Pending</span></td></tr>");
         } else {
-            snprintf(row, sizeof(row), "<tr><td>VPN:</td><td><span style='color: #f44336;'>Disconnected</span></td></tr>");
+            snprintf(row, sizeof(row), "<tr><td>VPN:</td><td><span style='color: #F87171;'>Disconnected</span></td></tr>");
         }
         SEND_CHUNK(req, row, HTTPD_RESP_USE_STRLEN);
     }
@@ -1889,7 +1889,7 @@ static esp_err_t index_get_handler(httpd_req_t *req)
     if (mode != PCAP_MODE_OFF) {
         const char* mode_name = (mode == PCAP_MODE_ACL_MONITOR) ? "ACL Monitor" : "Promiscuous";
         snprintf(row, sizeof(row),
-                 "<tr><td>Monitoring:</td><td><span style='color: #4caf50;'>%s</span> (%lu captured, %lu dropped)</td></tr>",
+                 "<tr><td>Monitoring:</td><td><span style='color: #4ADE80;'>%s</span> (%lu captured, %lu dropped)</td></tr>",
                  mode_name,
                  (unsigned long)pcap_get_captured_count(),
                  (unsigned long)pcap_get_dropped_count());
@@ -2596,10 +2596,10 @@ static esp_err_t config_get_handler(httpd_req_t *req)
             rc_status_text = "Authenticating...";
             break;
         case RC_STATE_ACTIVE:
-            rc_status_color = "#00d9ff";
+            rc_status_color = "#38BDF8";
             rc_status_text = rc_status.client_ip;
             snprintf(rc_kick_buf, sizeof(rc_kick_buf),
-                " <a href='/config?rc_kick=1' style='margin-left: 0.5rem; padding: 0.2rem 0.6rem; background: #f44336; color: #fff; border-radius: 4px; text-decoration: none; font-size: 0.8rem;'>Kick</a>");
+                " <a href='/config?rc_kick=1' class='red-button' style='margin-left:8px;min-height:36px;padding:6px 12px;font-size:12.5px;' onclick='return confirm(\"Disconnect the active SSH session?\");'>Kick</a>");
             rc_kick_section = rc_kick_buf;
             break;
         default:
@@ -2637,7 +2637,7 @@ static esp_err_t config_get_handler(httpd_req_t *req)
     /* Chunk 2: Logout button (if authenticated) */
     if (session_active && password_protection_enabled) {
         SEND_CHUNK(req,
-            "<a href='/?logout=1' style='padding: 0.4rem 1rem; background: rgba(255,82,82,0.15); color: #ff5252; border: 1px solid #ff5252; border-radius: 6px; text-decoration: none; font-size: 0.85rem; font-weight: 500;'>Logout</a>",
+            "<a href='/?logout=1' class='logout-btn'>Logout</a>",
             HTTPD_RESP_USE_STRLEN);
     }
 
@@ -2771,7 +2771,7 @@ static esp_err_t config_get_handler(httpd_req_t *req)
     /* Chunk 9c: Danger Zone (web bind + disable interface).
      * Uses its own buffer — CONFIG_CHUNK_DANGER exceeds the shared section[2048]. */
     {
-        char danger[2560];
+        char danger[3072];
         snprintf(danger, sizeof(danger), CONFIG_CHUNK_DANGER,
             (s_web_bind & RC_BIND_AP)  ? "checked" : "",
             (s_web_bind & RC_BIND_STA) ? "checked" : "",
@@ -3049,7 +3049,7 @@ static esp_err_t mappings_get_handler(httpd_req_t *req)
     /* Chunk 4: Logout button (if authenticated) */
     if (session_active && password_protection_enabled) {
         SEND_CHUNK(req,
-            "<a href='/?logout=1' style='padding: 0.4rem 1rem; background: rgba(255,82,82,0.15); color: #ff5252; border: 1px solid #ff5252; border-radius: 6px; text-decoration: none; font-size: 0.85rem; font-weight: 500;'>Logout</a>",
+            "<a href='/?logout=1' class='logout-btn'>Logout</a>",
             HTTPD_RESP_USE_STRLEN);
     }
 
@@ -3173,7 +3173,7 @@ static esp_err_t mappings_get_handler(httpd_req_t *req)
             has_reservations = true;
             char ip_col[64];
             if (dhcp_reservations[i].ip == 0) {
-                snprintf(ip_col, sizeof(ip_col), "<span style='color:#ff5252;font-weight:bold;'>BLOCKED</span>");
+                snprintf(ip_col, sizeof(ip_col), "<span style='color:#F87171;font-weight:600;'>BLOCKED</span>");
             } else {
                 esp_ip4_addr_t addr;
                 addr.addr = dhcp_reservations[i].ip;
@@ -3484,7 +3484,7 @@ static esp_err_t firewall_get_handler(httpd_req_t *req)
     /* Chunk 4: Logout button (if authenticated) */
     if (session_active && password_protection_enabled) {
         SEND_CHUNK(req,
-            "<a href='/?logout=1' style='padding: 0.4rem 1rem; background: rgba(255,82,82,0.15); color: #ff5252; border: 1px solid #ff5252; border-radius: 6px; text-decoration: none; font-size: 0.85rem; font-weight: 500;'>Logout</a>",
+            "<a href='/?logout=1' class='logout-btn'>Logout</a>",
             HTTPD_RESP_USE_STRLEN);
     }
 
@@ -3732,7 +3732,7 @@ static esp_err_t scan_get_handler(httpd_req_t *req)
     if (ap_count == 0) {
         if (scan_in_progress) {
             snprintf(scan_html, sizeof(scan_html),
-                "<tr><td colspan='%d' style='text-align:center; color:#00d9ff;'>"
+                "<tr><td colspan='%d' style='text-align:center; color:#94A3B8;'>"
                 "<span style='display:inline-block; animation: pulse 1s infinite;'>📡 Scanning...</span>"
                 "</td></tr>",
                 can_connect ? 5 : 4);
@@ -3832,21 +3832,25 @@ static esp_err_t scan_get_handler(httpd_req_t *req)
         free(ap_list);
     }
 
-    /* Build the page */
-    const char* scan_page_template = SCAN_PAGE;
-    int page_len = strlen(scan_page_template) + strlen(header_extra) + strlen(scan_html) + 128;
-    char* scan_page = malloc(page_len);
-
-    if (scan_page == NULL) {
+    /* Build the page in chunks so UI_SHELL_CSS (which contains '%') is never passed to snprintf */
+    char head_buf[320];
+    snprintf(head_buf, sizeof(head_buf), SCAN_HEAD, refresh_time);
+    int body_len = strlen(SCAN_BODY) + strlen(header_extra) + strlen(scan_html) + 128;
+    char* body_buf = malloc(body_len);
+    if (body_buf == NULL) {
         ESP_LOGE(TAG, "Failed to allocate memory for scan page");
         httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Out of memory");
         return ESP_ERR_NO_MEM;
     }
+    snprintf(body_buf, body_len, SCAN_BODY, ap_count, header_extra, scan_html);
 
-    snprintf(scan_page, page_len, scan_page_template, refresh_time, ap_count, header_extra, scan_html);
-
-    httpd_resp_send(req, scan_page, strlen(scan_page));
-    free(scan_page);
+    httpd_resp_set_type(req, "text/html");
+    httpd_resp_send_chunk(req, head_buf, HTTPD_RESP_USE_STRLEN);
+    httpd_resp_send_chunk(req, UI_SHELL_CSS, HTTPD_RESP_USE_STRLEN);
+    httpd_resp_send_chunk(req, SCAN_STYLE, HTTPD_RESP_USE_STRLEN);
+    httpd_resp_send_chunk(req, body_buf, HTTPD_RESP_USE_STRLEN);
+    httpd_resp_send_chunk(req, NULL, 0);
+    free(body_buf);
 
     return ESP_OK;
 }
@@ -4115,7 +4119,7 @@ static esp_err_t vpn_get_handler(httpd_req_t *req)
     /* Logout button if authenticated */
     if (session_active && password_protection_enabled) {
         SEND_CHUNK(req,
-            "<a href='/?logout=1' style='padding: 0.4rem 1rem; background: rgba(255,82,82,0.15); color: #ff5252; border: 1px solid #ff5252; border-radius: 6px; text-decoration: none; font-size: 0.85rem; font-weight: 500;'>Logout</a>",
+            "<a href='/?logout=1' class='logout-btn'>Logout</a>",
             HTTPD_RESP_USE_STRLEN);
     }
 

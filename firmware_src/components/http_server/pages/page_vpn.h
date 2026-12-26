@@ -15,8 +15,8 @@
 var qs = window.location.search.substr(1);\
 if (qs.indexOf('vpn_enabled=') !== -1 || qs.indexOf('vpn_privkey=') !== -1) {\
 document.getElementById('container').style.display = 'none';\
-document.body.innerHTML ='<div id=\"container\"><h1>WireGuard VPN</h1><p style=\"text-align:center; margin: 2rem 0; color: #3B82F6;\">Settings saved! Rebooting...</p></div>';\
-setTimeout(\"location.href = '/'\", 10000);\
+document.body.innerHTML ='<div id=\"container\" style=\"max-width:440px;margin:48px auto;text-align:center;\"><h1>Applying VPN</h1><p style=\"margin:16px 0;color:#94A3B8;\">Device is rebooting. Waiting for reconnect...</p></div>';\
+setTimeout(function(){var pt=setInterval(function(){fetch('/api/status',{cache:'no-store'}).then(function(r){if(r.ok){clearInterval(pt);location.href='/';}}).catch(function(){});},1200);},2500);\
 }\
 </script>"
 
@@ -31,12 +31,12 @@ setTimeout(\"location.href = '/'\", 10000);\
 function importWg(){\
 var t=document.getElementById('wgconf').value;\
 var m=document.getElementById('wgmsg');\
-if(!t.trim()){m.style.color='#ff5252';m.textContent='Paste a config first.';return;}\
-m.style.color='#3B82F6';m.textContent='Importing...';\
-fetch('/api/vpn-import',{method:'POST',body:t}).then(function(r){return r.json();}).then(function(d){\
-if(d.ok){m.style.color='#4caf50';m.textContent=d.msg;setTimeout(function(){location.href='/';},10000);}\
-else{m.style.color='#ff5252';m.textContent=d.msg||'Import failed';}\
-}).catch(function(){m.style.color='#ff5252';m.textContent='Request failed';});\
+if(!t.trim()){m.style.color='#F87171';m.textContent='Paste a config first.';return;}\
+m.style.color='#94A3B8';m.textContent='Importing...';\
+fetch('/api/vpn-import',{method:'POST',body:t}).then(function(r){if(r.status===403)throw new Error('Session expired');return r.json();}).then(function(d){\
+if(d.ok){m.style.color='#4ADE80';m.textContent=d.msg+' Waiting for reconnect...';setTimeout(function(){var pt=setInterval(function(){fetch('/api/status',{cache:'no-store'}).then(function(r){if(r.ok){clearInterval(pt);location.href='/';}}).catch(function(){});},1200);},2500);}\
+else{m.style.color='#F87171';m.textContent=d.msg||'Import failed';}\
+}).catch(function(e){m.style.color='#F87171';m.textContent=(e&&e.message==='Session expired')?'Session expired — sign in again at /':'Request failed';});\
 }\
 </script>"
 
