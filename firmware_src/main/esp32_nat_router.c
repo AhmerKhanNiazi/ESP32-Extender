@@ -484,6 +484,8 @@ bool wifi_is_mac_temp_banned(const uint8_t mac[6])
     return banned;
 }
 
+void sec_log_event(const char *type, const char *detail);
+
 void wifi_record_ap_auth_reason(const uint8_t mac[6], uint8_t reason)
 {
     /* 2=AUTH_EXPIRE, 15=4WAY_HANDSHAKE_TIMEOUT, 202=AUTH_FAIL (wrong WPA2/WPA3 passphrase) */
