@@ -590,11 +590,11 @@
           <div class="grid-2">
             <div class="field">
               <label class="field-label" for="webPass">
-                Admin Web UI Password
-                <span class="help-wrap"><button class="help-btn" type="button" aria-label="Help">?</button><span class="help-pop">Required to sign into the ESP32 admin panel and push Wireless OTA updates.</span></span>
+                Admin Panel Password
+                <span class="help-wrap"><button class="help-btn" type="button" aria-label="Help">?</button><span class="help-pop">Password for the ESP32 admin website and wireless updates. Default password is admin.</span></span>
               </label>
               <div class="input-wrap">
-                <input class="input has-eye" id="webPass" type="password" placeholder="Optional strong password" autocomplete="off">
+                <input class="input has-eye" id="webPass" type="password" placeholder="Default: admin" autocomplete="off">
                 <button class="eye-btn" type="button" data-eye="webPass" aria-label="Toggle password visibility">
                   <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
                 </button>
@@ -614,38 +614,38 @@
 
           <div class="toggle-row">
             <div class="toggle-info">
-              <span class="toggle-name">LAN Isolation Firewall (ACL)</span>
-              <span class="help-wrap"><button class="help-btn" type="button" aria-label="Help">?</button><span class="help-pop">Blocks connected AP clients from scanning or accessing RFC1918 private LAN subnets (192.168.x, 10.x, 172.16.x).</span></span>
+              <span class="toggle-name">Block Local Network Access</span>
+              <span class="help-wrap"><button class="help-btn" type="button" aria-label="Help">?</button><span class="help-pop">Keeps hotspot users on the internet only and prevents access to devices on your main router network (192.168.x.x). Off by default for easy setup.</span></span>
             </div>
-            <button class="switch" type="button" role="switch" aria-checked="true" id="swIso" aria-label="LAN Isolation Firewall"></button>
+            <button class="switch" type="button" role="switch" aria-checked="false" id="swIso" aria-label="Block Local Network Access"></button>
           </div>
           <div class="toggle-row">
             <div class="toggle-info">
-              <span class="toggle-name">AP-Only Admin UI Lock</span>
-              <span class="help-wrap"><button class="help-btn" type="button" aria-label="Help">?</button><span class="help-pop">Restricts the ESP32 HTTP Web UI to the AP interface only, blocking the upstream STA side.</span></span>
+              <span class="toggle-name">Restrict Admin Panel to Extender Wi-Fi Only</span>
+              <span class="help-wrap"><button class="help-btn" type="button" aria-label="Help">?</button><span class="help-pop">OFF (default): open the admin panel from both Ethernet/main router and extender Wi-Fi. ON: only devices connected to the extender hotspot can open it.</span></span>
             </div>
-            <button class="switch" type="button" role="switch" aria-checked="true" id="swApOnly" aria-label="AP-Only Admin UI Lock"></button>
+            <button class="switch" type="button" role="switch" aria-checked="false" id="swApOnly" aria-label="Restrict Admin Panel to Extender Wi-Fi Only"></button>
           </div>
           <div class="toggle-row">
             <div class="toggle-info">
-              <span class="toggle-name">Reconnect Watchdog (120s)</span>
-              <span class="help-wrap"><button class="help-btn" type="button" aria-label="Help">?</button><span class="help-pop">Automatically reboots the ESP32 if the upstream Wi-Fi link stays disconnected for 120 seconds.</span></span>
+              <span class="toggle-name">Auto-Restart if Internet Drops (120s)</span>
+              <span class="help-wrap"><button class="help-btn" type="button" aria-label="Help">?</button><span class="help-pop">Automatically restarts the ESP32 if the main Wi-Fi link stays disconnected for 2 minutes.</span></span>
             </div>
-            <button class="switch" type="button" role="switch" aria-checked="true" id="swWatchdog" aria-label="Reconnect Watchdog"></button>
+            <button class="switch" type="button" role="switch" aria-checked="true" id="swWatchdog" aria-label="Auto-Restart if Internet Drops"></button>
           </div>
           <div class="toggle-row">
             <div class="toggle-info">
-              <span class="toggle-name">Status LED (GPIO2) &amp; Fast DNS (1.1.1.1)</span>
-              <span class="help-wrap"><button class="help-btn" type="button" aria-label="Help">?</button><span class="help-pop">Enables onboard GPIO2 Wi-Fi status blinking and Cloudflare 1.1.1.1 DNS for AP clients.</span></span>
+              <span class="toggle-name">Blue Status LED &amp; Fast DNS (1.1.1.1)</span>
+              <span class="help-wrap"><button class="help-btn" type="button" aria-label="Help">?</button><span class="help-pop">Blinks the onboard blue LED (GPIO2) to show Wi-Fi status and uses Cloudflare 1.1.1.1 DNS for faster browsing.</span></span>
             </div>
-            <button class="switch" type="button" role="switch" aria-checked="true" id="swTune" aria-label="Status LED and Fast DNS"></button>
+            <button class="switch" type="button" role="switch" aria-checked="true" id="swTune" aria-label="Blue Status LED and Fast DNS"></button>
           </div>
           <div class="toggle-row">
             <div class="toggle-info">
-              <span class="toggle-name">Exam Lockdown (Disable Web UI &amp; SSH)</span>
-              <span class="help-wrap"><button class="help-btn" type="button" aria-label="Help">?</button><span class="help-pop">Closes HTTP port 80 and SSH on the ESP32 completely. Re-enable over USB when needed.</span></span>
+              <span class="toggle-name">Disable Web Panel &amp; SSH</span>
+              <span class="help-wrap"><button class="help-btn" type="button" aria-label="Help">?</button><span class="help-pop">Turns off remote admin access completely for maximum security. Can be turned back on anytime over USB.</span></span>
             </div>
-            <button class="switch" type="button" role="switch" aria-checked="false" id="swLock" aria-label="Exam Lockdown"></button>
+            <button class="switch" type="button" role="switch" aria-checked="false" id="swLock" aria-label="Disable Web Panel and SSH"></button>
           </div>
 
           <div class="divider"></div>
@@ -671,7 +671,7 @@
           <div class="field" style="max-width:380px">
             <label class="field-label" for="otaVersionSelect">
               Target Release Version (Upgrade / Downgrade)
-              <span class="help-wrap"><button class="help-btn" type="button" aria-label="Help">?</button><span class="help-pop">Choose any ECDSA-signed release version to stage, upgrade, or downgrade for live demos.</span></span>
+              <span class="help-wrap"><button class="help-btn" type="button" aria-label="Help">?</button><span class="help-pop">Choose any signed firmware release to install, upgrade, or roll back to an earlier version.</span></span>
             </label>
             <div style="display:flex;gap:8px;align-items:center">
               <select class="select mono" id="otaVersionSelect" aria-label="Target release version">
@@ -699,7 +699,7 @@
           <div class="actions">
             <button class="btn" id="checkOtaBtn" type="button">Check Selected</button>
             <button class="btn btn-primary" id="downloadOtaBtn" type="button">Stage &amp; Verify Selected</button>
-            <button class="btn" id="tamperTestBtn" type="button">Simulate Tampered OTA</button>
+            <button class="btn" id="tamperTestBtn" type="button">Verify Signature Integrity</button>
           </div>
           <div class="tamper-box" id="tamperBox" aria-live="polite"></div>
         </div>
@@ -717,7 +717,7 @@
             <div class="field">
               <label class="field-label" for="otaPass">ESP32 Admin Password</label>
               <div class="input-wrap">
-                <input class="input has-eye" id="otaPass" type="password" placeholder="Required if password is set">
+                <input class="input has-eye" id="otaPass" type="password" placeholder="Default: admin" autocomplete="off">
                 <button class="eye-btn" type="button" data-eye="otaPass" aria-label="Toggle password visibility">
                   <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
                 </button>
@@ -1186,17 +1186,17 @@
     let hintColor = "var(--text-secondary)";
     let bestUrl = apIp;
     if (t.web_disabled === true) {
-      hintText = "Exam Lockdown ON: Web UI is disabled. Turn OFF Exam Lockdown and click Apply Security Live to re-enable.";
+      hintText = "Admin panel is disabled. Turn OFF 'Disable Web Panel & SSH' and click Apply Security Live to re-enable.";
       hintColor = "var(--err)";
     } else if (isApOnly) {
       bestUrl = apIp;
       hintText = staIp
-        ? `AP-Only Lock is ON: connect PC to Wi-Fi "${apSsid}" for http://${apIp}/ — OR turn OFF "AP-Only Admin UI Lock" and click Apply Security Live to open http://${staIp}/ from Ethernet/LAN.`
-        : `AP-Only Lock is ON: connect PC to Wi-Fi "${apSsid}" to open http://${apIp}/.`;
+        ? `Restricted to extender Wi-Fi: connect to "${apSsid}" for http://${apIp}/, OR turn OFF "Restrict Admin Panel to Extender Wi-Fi Only" and click Apply Security Live to open http://${staIp}/ from Ethernet/LAN.`
+        : `Restricted to extender Wi-Fi: connect to "${apSsid}" to open http://${apIp}/.`;
       hintColor = "var(--warn)";
     } else if (staIp) {
       bestUrl = staIp;
-      hintText = `LAN Access Enabled: open http://${staIp}/ from Ethernet/main Wi-Fi (or http://${apIp}/ on "${apSsid}").`;
+      hintText = `Open from Ethernet or Wi-Fi: http://${staIp}/ (or http://${apIp}/ on "${apSsid}"). Default login password: admin`;
       hintColor = "var(--ok)";
     }
     ["accessHintSetup", "accessHintSec"].forEach((id) => {
@@ -1576,11 +1576,11 @@
         box.appendChild(div);
       };
       addLine("Original Binary", r.original_verified ? "VALID (ECDSA P-256 accepted)" : "INVALID", r.original_verified ? "tamper-pass" : "tamper-fail");
-      addLine("Simulated Attack", `Flipped 1 bit at byte offset ${r.flip_offset} (in-memory only)`);
+      addLine("Integrity Check", `In-memory 1-bit modification at byte offset ${r.flip_offset}`);
       addLine("SHA-256 Check", r.sha256_mismatch ? "MISMATCH detected" : "No mismatch", r.sha256_mismatch ? "tamper-fail" : "tamper-pass");
       addLine("ECDSA P-256 Check", r.ecdsa_rejected ? `REJECTED (${r.reject_reason})` : "NOT REJECTED", r.ecdsa_rejected ? "tamper-fail" : "tamper-pass");
       addLine("Verdict", r.ecdsa_rejected ? "PASS — Tampered firmware safely blocked" : "FAIL — Check signing key", r.ecdsa_rejected ? "tamper-pass" : "tamper-fail");
-      toast(r.ecdsa_rejected ? "Tamper test passed: 1-bit flip rejected." : "Tamper test warning!", r.ecdsa_rejected ? "ok" : "err");
+      toast(r.ecdsa_rejected ? "Integrity check passed: modified firmware rejected." : "Integrity check warning!", r.ecdsa_rejected ? "ok" : "err");
       appendLog(`TAMPER SELF-TEST: orig_valid=${r.original_verified}, sha_mismatch=${r.sha256_mismatch}, ecdsa_rejected=${r.ecdsa_rejected}`);
     } catch (err) {
       box.classList.remove("show");

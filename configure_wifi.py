@@ -10,7 +10,8 @@ PROMPT = b"esp32>"
 DEFAULT_WATCHDOG_S = 120
 DEFAULT_LED_GPIO = "2"
 DEFAULT_AP_DNS = "1.1.1.1"
-DEFAULT_WEB_BIND = "ap"
+DEFAULT_WEB_BIND = "ap,sta"
+DEFAULT_WEB_PASS = "admin"
 DEFAULT_AP_AUTH = "wpa2"
 VALID_AP_AUTH = ("wpa2", "wpa3", "wpa2wpa3")
 VALID_WEB_BIND = ("ap", "sta", "vpn", "all", "ap,sta")
@@ -22,9 +23,10 @@ def list_serial_ports():
     for p in ports:
         desc = p.description or ""
         low = desc.lower()
-        likely = any(k in low for k in ("cp210", "ch340", "ch341", "uart", "usb", "ftdi"))
-        if not likely and p.device not in ("COM1", "COM3"):
-            likely = False
+        likely = any(
+            k in low
+            for k in ("cp210", "ch340", "ch341", "ch910", "uart", "usb", "ftdi", "silicon labs", "jtag", "esp32")
+        )
         result.append({
             "device": p.device,
             "description": desc,
@@ -35,9 +37,13 @@ def list_serial_ports():
 
 def find_esp32_port():
     ports = list_serial_ports()
+    if not ports:
+        return None
     candidates = [p["device"] for p in ports if p["likely_esp32"]]
     if not candidates:
-        candidates = [p["device"] for p in ports if p["device"] not in ("COM1", "COM3")]
+        candidates = [p["device"] for p in ports if p["device"] not in ("COM1",)]
+    if not candidates:
+        candidates = [p["device"] for p in ports]
     return candidates[0] if candidates else None
 
 
@@ -301,8 +307,8 @@ def apply_security_settings(
     port: str,
     web_pass: str = "",
     ap_auth: str = DEFAULT_AP_AUTH,
-    isolate_lan: bool = True,
-    ap_only_web: bool = True,
+    isolate_lan: bool = False,
+    ap_only_web: bool = False,
     watchdog_s: int = DEFAULT_WATCHDOG_S,
     status_led_dns: bool = True,
     lockdown_web_ui: bool = False,
@@ -415,7 +421,7 @@ def configure_device(
     hostname: str = "",
     ap_ip: str = "",
     apply_optimizations: bool = True,
-    isolate_lan: bool = True,
+    isolate_lan: bool = False,
     lockdown_web_ui: bool = False,
     disable_remote_console: bool = True,
     restart_after: bool = True,
@@ -562,8 +568,8 @@ def parse_args(argv=None):
         "--isolate-lan",
         dest="isolate_lan",
         action="store_true",
-        default=True,
-        help="Block AP clients from reaching private RFC1918 LAN subnets via ACL (default: enabled).",
+        default=False,
+        help="Block hotspot clients from reaching private LAN subnets (default: off).",
     )
     parser.add_argument(
         "--no-isolate-lan",

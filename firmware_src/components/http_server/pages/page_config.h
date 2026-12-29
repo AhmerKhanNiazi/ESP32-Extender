@@ -198,6 +198,7 @@ setTimeout(function(){ var pt=setInterval(function(){ fetch('/api/status',{cache
 <div id='onlineOtaInfo' style='font-size:0.85rem;color:#94A3B8;margin-bottom:0.5rem;'>Select a signed release version to upgrade or downgrade (ECDSA P-256 verified).</div>\
 <select id='onlineOtaTag' style='margin-bottom:8px;max-width:260px;'>\
 <option value='latest-ota'>Latest (latest-ota)</option>\
+<option value='v2.8.3'>v2.8.3</option>\
 <option value='v2.8.2'>v2.8.2</option>\
 <option value='v2.8.1'>v2.8.1</option>\
 <option value='v2.8.0'>v2.8.0</option>\

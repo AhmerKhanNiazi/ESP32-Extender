@@ -158,7 +158,7 @@ class ConfigureRequest(BaseModel):
     led_gpio: str = Field(default=DEFAULT_LED_GPIO, max_length=8)
     ap_dns: str = Field(default=DEFAULT_AP_DNS)
     web_bind: Literal["ap", "sta", "vpn", "all", "ap,sta"] = DEFAULT_WEB_BIND
-    isolate_lan: bool = True
+    isolate_lan: bool = False
     lockdown_web_ui: bool = False
     apply_optimizations: bool = True
     restart_after: bool = True
@@ -199,8 +199,8 @@ class SecurityUpdateRequest(BaseModel):
     port: Optional[str] = None
     web_pass: str = Field(default="", max_length=64)
     ap_auth: Literal["wpa2", "wpa3", "wpa2wpa3"] = DEFAULT_AP_AUTH
-    isolate_lan: bool = True
-    ap_only_web: bool = True
+    isolate_lan: bool = False
+    ap_only_web: bool = False
     watchdog_s: int = Field(default=DEFAULT_WATCHDOG_S, ge=0, le=65535)
     status_led_dns: bool = True
     lockdown_web_ui: bool = False
