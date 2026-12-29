@@ -1233,7 +1233,7 @@
         const min = Math.min(...state.rssiHistory);
         const max = Math.max(...state.rssiHistory);
         $("kpiUplinkMeta").textContent = state.rssiHistory.length > 1
-          ? `Range: ${min} to ${max} dBm`
+          ? `${min}..${max} dBm`
           : (t.uplink_ip ? `STA IP: ${t.uplink_ip}` : "Upstream linked");
       } else {
         $("kpiUplinkMeta").textContent = t.uplink_ip ? `STA IP: ${t.uplink_ip}` : "Upstream linked";

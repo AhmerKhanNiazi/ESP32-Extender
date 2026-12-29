@@ -34,6 +34,7 @@ jobs:
           idf.py -DPROJECT_VER="${BASE_VER}" build
 
       - name: Package & ECDSA P-256 sign OTA binary
+        id: pkg
         env:
           OTA_SIGNING_KEY_PEM: ${{ secrets.OTA_SIGNING_KEY_PEM }}
         run: |
@@ -66,26 +67,36 @@ jobs:
             echo "Binary Files: 1"
           } > dist/build_info.txt
           echo "${SHA}  esp32_nat_router.bin" > dist/SHA256SUMS.txt
+          echo "version=${BASE_VER}" >> "$GITHUB_OUTPUT"
+          echo "tag=v${BASE_VER}" >> "$GITHUB_OUTPUT"
+          echo "hash=${SHORT_HASH}" >> "$GITHUB_OUTPUT"
           cat dist/build_info.txt
 
-      - name: Publish latest-ota & versioned GitHub Releases
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          BASE_VER=$(cat firmware_src/VERSION | tr -d '[:space:]')
-          SHORT_HASH=$(git rev-parse --short HEAD)
-          TAG_VER="v${BASE_VER}"
-          NOTES="Automated ESP-IDF v5.5.4 build **${TAG_VER}** (\`${SHORT_HASH}\`) with **ECDSA P-256 cryptographic signature verification**, **Self-Healing Canary Rollback**, **Security Audit Event Log**, and **Versioned Upgrade/Downgrade OTA**. Verify SHA-256 from \`SHA256SUMS.txt\` and signature from \`esp32_nat_router.bin.sig\`."
-          if gh release view "${TAG_VER}" >/dev/null 2>&1; then
-            gh release upload "${TAG_VER}" dist/esp32_nat_router.bin dist/esp32_nat_router.bin.sig dist/build_info.txt dist/SHA256SUMS.txt --clobber
-            gh release edit "${TAG_VER}" --title "ESP32 Extender ${TAG_VER} (ECDSA-Signed)" --notes "${NOTES}" --latest=false
-          else
-            gh release create "${TAG_VER}" dist/esp32_nat_router.bin dist/esp32_nat_router.bin.sig dist/build_info.txt dist/SHA256SUMS.txt --target "${GITHUB_SHA}" --title "ESP32 Extender ${TAG_VER} (ECDSA-Signed)" --notes "${NOTES}" --latest=false
-          fi
-          if gh release view latest-ota >/dev/null 2>&1; then
-            gh release upload latest-ota dist/esp32_nat_router.bin dist/esp32_nat_router.bin.sig dist/build_info.txt dist/SHA256SUMS.txt --clobber
-            gh release edit latest-ota --title "ESP32 Extender OTA (${TAG_VER} ECDSA-Signed)" --notes "${NOTES}" --latest
-          else
-            gh release create latest-ota dist/esp32_nat_router.bin dist/esp32_nat_router.bin.sig dist/build_info.txt dist/SHA256SUMS.txt --target "${GITHUB_SHA}" --title "ESP32 Extender OTA (${TAG_VER} ECDSA-Signed)" --notes "${NOTES}" --latest
-          fi
+      - name: Publish immutable versioned GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.pkg.outputs.tag }}
+          name: "ESP32 Extender ${{ steps.pkg.outputs.tag }} (ECDSA-Signed)"
+          body: |
+            Automated ESP-IDF v5.5.4 immutable release **${{ steps.pkg.outputs.tag }}** (`${{ steps.pkg.outputs.hash }}`) with **ECDSA P-256 signature verification**, **Self-Healing Canary Rollback**, **Security Audit Event Log**, and **Versioned Upgrade/Downgrade OTA**.
+          files: |
+            dist/esp32_nat_router.bin
+            dist/esp32_nat_router.bin.sig
+            dist/build_info.txt
+            dist/SHA256SUMS.txt
+          make_latest: "false"
+
+      - name: Publish latest-ota GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest-ota
+          name: "ESP32 Extender OTA (${{ steps.pkg.outputs.tag }} ECDSA-Signed)"
+          body: |
+            Automated ESP-IDF v5.5.4 build **${{ steps.pkg.outputs.tag }}** (`${{ steps.pkg.outputs.hash }}`) with **ECDSA P-256 cryptographic signature verification**, **Self-Healing Canary Rollback**, **Security Audit Event Log**, and **Versioned Upgrade/Downgrade OTA**.
+            Verify SHA-256 from `SHA256SUMS.txt` and signature from `esp32_nat_router.bin.sig`.
+          files: |
+            dist/esp32_nat_router.bin
+            dist/esp32_nat_router.bin.sig
+            dist/build_info.txt
+            dist/SHA256SUMS.txt
+          make_latest: "true"
