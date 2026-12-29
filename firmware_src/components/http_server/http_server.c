@@ -1266,8 +1266,23 @@ static httpd_uri_t ota_uploadp = {
 };
 
 /* --- In-Device Online OTA (GitHub Releases HTTPS + SHA-256) --- */
-#define ONLINE_OTA_META_URL "https://github.com/AhmerKhanNiazi/ESP32-Extender/releases/download/latest-ota/build_info.txt"
-#define ONLINE_OTA_BIN_URL  "https://github.com/AhmerKhanNiazi/ESP32-Extender/releases/download/latest-ota/esp32_nat_router.bin"
+#define ONLINE_OTA_BASE_URL "https://github.com/AhmerKhanNiazi/ESP32-Extender/releases/download"
+
+static char s_ota_target_tag[32] = "latest-ota";
+
+static bool is_valid_ota_tag(const char *tag)
+{
+    if (!tag || tag[0] == '\0') return false;
+    if (strcmp(tag, "latest-ota") == 0) return true;
+    if (tag[0] != 'v') return false;
+    int dots = 0, digits = 0;
+    for (const char *p = tag + 1; *p; p++) {
+        if (*p >= '0' && *p <= '9') { digits++; }
+        else if (*p == '.' && digits > 0 && dots < 2) { dots++; digits = 0; }
+        else return false;
+    }
+    return (dots == 2 && digits > 0 && strlen(tag) <= 20);
+}
 
 static volatile bool s_online_ota_busy = false;
 static char s_ota_stage[32] = "idle";
@@ -1348,17 +1363,21 @@ static bool verify_ota_ecdsa_sig(const unsigned char digest[32], const char *sig
     return (rc == 0);
 }
 
-static esp_err_t fetch_online_ota_meta(char *ver, size_t ver_sz, char *hash, size_t hash_sz,
+static esp_err_t fetch_online_ota_meta(const char *tag,
+                                       char *ver, size_t ver_sz, char *hash, size_t hash_sz,
                                        char *btime, size_t btime_sz, char *sha256, size_t sha_sz,
                                        char *sig_b64, size_t sig_sz)
 {
+    const char *eff_tag = is_valid_ota_tag(tag) ? tag : "latest-ota";
+    char meta_url[160];
+    snprintf(meta_url, sizeof(meta_url), "%s/%s/build_info.txt", ONLINE_OTA_BASE_URL, eff_tag);
     ver[0] = hash[0] = btime[0] = sha256[0] = sig_b64[0] = '\0';
     char *meta_buf = calloc(1, 1536);
     if (!meta_buf) return ESP_ERR_NO_MEM;
 
     ota_meta_dl_t ctx = { .buf = meta_buf, .cap = 1536, .len = 0 };
     esp_http_client_config_t cfg = {
-        .url = ONLINE_OTA_META_URL,
+        .url = meta_url,
         .crt_bundle_attach = esp_crt_bundle_attach,
         .event_handler = ota_meta_http_cb,
         .user_data = &ctx,
@@ -1461,11 +1480,22 @@ static esp_err_t ota_online_check_handler(httpd_req_t *req)
         return ESP_FAIL;
     }
 
+    char tag[32] = "latest-ota";
+    {
+        char qbuf[80];
+        if (httpd_req_get_url_query_str(req, qbuf, sizeof(qbuf)) == ESP_OK) {
+            char tval[32];
+            if (httpd_query_key_value(qbuf, "tag", tval, sizeof(tval)) == ESP_OK && is_valid_ota_tag(tval)) {
+                strlcpy(tag, tval, sizeof(tag));
+            }
+        }
+    }
+
     char ver[32], hash[24], btime[40], expected_sha[72], sig_b64[192];
-    if (fetch_online_ota_meta(ver, sizeof(ver), hash, sizeof(hash), btime, sizeof(btime),
+    if (fetch_online_ota_meta(tag, ver, sizeof(ver), hash, sizeof(hash), btime, sizeof(btime),
                               expected_sha, sizeof(expected_sha), sig_b64, sizeof(sig_b64)) != ESP_OK) {
         httpd_resp_set_type(req, "application/json");
-        httpd_resp_send(req, "{\"ok\":false,\"msg\":\"Cannot reach GitHub OTA release. Check internet uplink.\"}", HTTPD_RESP_USE_STRLEN);
+        httpd_resp_send(req, "{\"ok\":false,\"msg\":\"Cannot reach GitHub OTA release for selected tag.\"}", HTTPD_RESP_USE_STRLEN);
         return ESP_OK;
     }
 
@@ -1474,6 +1504,7 @@ static esp_err_t ota_online_check_handler(httpd_req_t *req)
 
     cJSON *root = cJSON_CreateObject();
     cJSON_AddBoolToObject(root, "ok", true);
+    cJSON_AddStringToObject(root, "tag", tag);
     cJSON_AddStringToObject(root, "current_version", app_desc->version);
     cJSON_AddStringToObject(root, "online_version", ver[0] ? ver : "unknown");
     cJSON_AddStringToObject(root, "git_hash", hash[0] ? hash : "unknown");
@@ -1506,8 +1537,10 @@ static void online_ota_bg_task(void *arg)
 
     strlcpy(s_ota_stage, "metadata", sizeof(s_ota_stage));
     strlcpy(s_ota_msg, "Fetching release metadata...", sizeof(s_ota_msg));
+    char bin_url[168];
+    snprintf(bin_url, sizeof(bin_url), "%s/%s/esp32_nat_router.bin", ONLINE_OTA_BASE_URL, s_ota_target_tag);
     char ver[32], hash[24], btime[40], expected_sha[72], sig_b64[192];
-    if (fetch_online_ota_meta(ver, sizeof(ver), hash, sizeof(hash), btime, sizeof(btime),
+    if (fetch_online_ota_meta(s_ota_target_tag, ver, sizeof(ver), hash, sizeof(hash), btime, sizeof(btime),
                               expected_sha, sizeof(expected_sha), sig_b64, sizeof(sig_b64)) != ESP_OK) {
         strlcpy(s_ota_stage, "error", sizeof(s_ota_stage));
         strlcpy(s_ota_msg, "Failed to fetch build_info.txt from GitHub", sizeof(s_ota_msg));
@@ -1536,7 +1569,7 @@ static void online_ota_bg_task(void *arg)
     strlcpy(s_ota_stage, "downloading", sizeof(s_ota_stage));
     strlcpy(s_ota_msg, "Downloading & writing firmware...", sizeof(s_ota_msg));
     esp_http_client_config_t cfg = {
-        .url = ONLINE_OTA_BIN_URL,
+        .url = bin_url,
         .crt_bundle_attach = esp_crt_bundle_attach,
         .event_handler = ota_bin_http_cb,
         .user_data = &ctx,
@@ -1646,6 +1679,23 @@ static esp_err_t ota_online_update_handler(httpd_req_t *req)
         httpd_resp_set_type(req, "application/json");
         httpd_resp_send(req, "{\"ok\":true,\"started\":true,\"msg\":\"Already in progress\"}", HTTPD_RESP_USE_STRLEN);
         return ESP_OK;
+    }
+
+    strlcpy(s_ota_target_tag, "latest-ota", sizeof(s_ota_target_tag));
+    {
+        char qbuf[80];
+        if (httpd_req_get_url_query_str(req, qbuf, sizeof(qbuf)) == ESP_OK) {
+            char tval[32];
+            if (httpd_query_key_value(qbuf, "tag", tval, sizeof(tval)) == ESP_OK) {
+                if (!is_valid_ota_tag(tval)) {
+                    httpd_resp_set_status(req, "400 Bad Request");
+                    httpd_resp_set_type(req, "application/json");
+                    httpd_resp_send(req, "{\"ok\":false,\"msg\":\"Invalid release tag\"}", HTTPD_RESP_USE_STRLEN);
+                    return ESP_OK;
+                }
+                strlcpy(s_ota_target_tag, tval, sizeof(s_ota_target_tag));
+            }
+        }
     }
 
     s_online_ota_busy = true;

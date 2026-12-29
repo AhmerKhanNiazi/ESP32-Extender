@@ -195,10 +195,16 @@ setTimeout(function(){ var pt=setInterval(function(){ fetch('/api/status',{cache
 #define CONFIG_CHUNK_TAIL2 "\
 <table>\
 <tr><td>Online OTA</td><td>\
-<div id='onlineOtaInfo' style='font-size:0.85rem;color:#94A3B8;margin-bottom:0.5rem;'>Check GitHub (latest-ota) for verified HTTPS + SHA-256 update.</div>\
+<div id='onlineOtaInfo' style='font-size:0.85rem;color:#94A3B8;margin-bottom:0.5rem;'>Select a signed release version to upgrade or downgrade (ECDSA P-256 verified).</div>\
+<select id='onlineOtaTag' style='margin-bottom:8px;max-width:260px;'>\
+<option value='latest-ota'>Latest (latest-ota)</option>\
+<option value='v2.8.1'>v2.8.1</option>\
+<option value='v2.8.0'>v2.8.0</option>\
+<option value='v2.7.2'>v2.7.2</option>\
+</select>\
 <div style='display:flex;gap:8px;flex-wrap:wrap;'>\
-<button type='button' onclick='checkOnlineOTA()' class='btn-secondary' style='padding:0.55rem 1rem;cursor:pointer;'>Check Online</button>\
-<button type='button' id='btnOnlineUpd' onclick='startOnlineOTA()' class='ok-button' style='width:auto;margin-top:0;'>Auto-Update Online</button>\
+<button type='button' onclick='checkOnlineOTA()' class='btn-secondary' style='padding:0.55rem 1rem;cursor:pointer;'>Check Version</button>\
+<button type='button' id='btnOnlineUpd' onclick='startOnlineOTA()' class='ok-button' style='width:auto;margin-top:0;'>Install Selected</button>\
 </div>\
 <div id='onlineOtaBar' style='display:none;height:6px;background:rgba(255,255,255,0.10);border-radius:9999px;overflow:hidden;margin-top:10px;'>\
 <div id='onlineOtaFill' style='height:100%;width:0;background:#3B82F6;transition:width 200ms ease;'></div>\
@@ -307,22 +313,23 @@ else{setSt('rbStatus','#F87171',d.msg||'Rollback unavailable');}\
 },'Confirm Rollback');\
 }\
 function checkOnlineOTA(){\
-var inf=document.getElementById('onlineOtaInfo');\
-setSt('onlineOtaStatus','#94A3B8','Checking GitHub release...');\
-fetch('/api/ota-online-check').then(function(r){if(r.status===403)throw new Error('AUTH');return r.json();}).then(function(d){\
+var inf=document.getElementById('onlineOtaInfo'),tag=document.getElementById('onlineOtaTag').value;\
+setSt('onlineOtaStatus','#94A3B8','Checking '+tag+'...');\
+fetch('/api/ota-online-check?tag='+encodeURIComponent(tag)).then(function(r){if(r.status===403)throw new Error('AUTH');return r.json();}).then(function(d){\
 if(!d.ok){setSt('onlineOtaStatus','#F87171',d.msg||'Check failed');return;}\
-inf.textContent='Current: '+d.current_version+' | Online: '+d.online_version+' ('+d.git_hash+') · '+(d.signed?'ECDSA P-256 Signed':'UNSIGNED')+' · Blocked: '+(d.sig_rejects||0);\
-setSt('onlineOtaStatus',d.signed?(d.update_available?'#60A5FA':'#4ADE80'):'#FBBF24',d.signed?(d.update_available?('Signed update available: '+d.online_version):('Up to date ('+d.current_version+')')):'Warning: release is unsigned (will be rejected)');\
-}).catch(function(e){setSt('onlineOtaStatus','#F87171',(e&&e.message==='AUTH')?'Session expired — sign in again at /':'Check failed');});\
+inf.textContent='Current: '+d.current_version+' | Selected: '+d.online_version+' ('+d.git_hash+') · '+(d.signed?'ECDSA P-256 Signed':'UNSIGNED')+' · Blocked: '+(d.sig_rejects||0);\
+setSt('onlineOtaStatus',d.signed?(d.update_available?'#60A5FA':'#4ADE80'):'#FBBF24',d.signed?(d.update_available?('Ready to install '+d.online_version+' (current '+d.current_version+')'):('Already on '+d.current_version)):'Warning: release is unsigned (will be rejected)');\
+}).catch(function(e){setSt('onlineOtaStatus','#F87171',(e&&e.message==='AUTH')?'Session expired - sign in again at /':'Check failed');});\
 }\
 function startOnlineOTA(){\
 var btn=document.getElementById('btnOnlineUpd');\
 var bar=document.getElementById('onlineOtaBar');\
 var fill=document.getElementById('onlineOtaFill');\
+var tag=document.getElementById('onlineOtaTag').value;\
 btn.disabled=true;\
 bar.style.display='block';fill.style.width='6px';\
-setSt('onlineOtaStatus','#94A3B8','Starting Online OTA...');\
-fetch('/api/ota-online-update',{method:'POST'}).then(function(r){if(r.status===403)throw new Error('AUTH');return r.json();}).then(function(d){\
+setSt('onlineOtaStatus','#94A3B8','Starting Online OTA ('+tag+')...');\
+fetch('/api/ota-online-update?tag='+encodeURIComponent(tag),{method:'POST'}).then(function(r){if(r.status===403)throw new Error('AUTH');return r.json();}).then(function(d){\
 if(!d.ok){btn.disabled=false;bar.style.display='none';setSt('onlineOtaStatus','#F87171',d.msg||'Failed to start');return;}\
 var poller=setInterval(function(){\
 fetch('/api/ota-online-status',{cache:'no-store'}).then(function(r){if(r.status===403){clearInterval(poller);throw new Error('AUTH');}return r.json();}).then(function(p){\

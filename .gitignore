@@ -13,3 +13,5 @@ _tmp/
 *.local.json
 secrets.*
 *.bak
+firmware/versions/
+firmware/esp32_nat_router.bin.sig

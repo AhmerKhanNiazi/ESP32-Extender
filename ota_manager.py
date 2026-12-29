@@ -10,8 +10,10 @@ import httpx
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 FW_DIR = os.path.join(BASE_DIR, "firmware")
+VERSIONS_DIR = os.path.join(FW_DIR, "versions")
 BIN_PATH = os.path.join(FW_DIR, "esp32_nat_router.bin")
 INFO_PATH = os.path.join(FW_DIR, "build_info.txt")
+SIG_PATH = os.path.join(FW_DIR, "esp32_nat_router.bin.sig")
 PUBKEY_PATH = os.path.join(BASE_DIR, "firmware_src", "components", "http_server", "ota_public_key.h")
 VERSION_PATH = os.path.join(BASE_DIR, "firmware_src", "VERSION")
 
@@ -22,6 +24,7 @@ DEFAULT_BRANCH = "main"
 DEFAULT_RELEASE_TAG = "latest-ota"
 ALLOWED_OTA_REPOS = frozenset({CUSTOM_REPO, UPSTREAM_REPO})
 ALLOWED_OTA_BRANCHES = frozenset({"master", "main"})
+_RELEASE_TAG_RE = re.compile(r"^(?:latest-ota|v\d{1,3}\.\d{1,3}\.\d{1,3})$")
 
 _RFC1918_NETS = (
     ipaddress.IPv4Network("192.168.0.0/16"),
@@ -67,6 +70,23 @@ def validate_repo_ref(repo: str, branch: str):
         raise ValueError(
             f"Blocked unapproved OTA branch '{branch}'. Allowed: {', '.join(sorted(ALLOWED_OTA_BRANCHES))}."
         )
+
+
+def validate_release_tag(tag: str) -> str:
+    clean = (tag or DEFAULT_RELEASE_TAG).strip()
+    if not _RELEASE_TAG_RE.match(clean):
+        raise ValueError(
+            f"Invalid OTA release tag '{clean}'. Allowed: 'latest-ota' or semantic tag 'vX.Y.Z'."
+        )
+    return clean
+
+
+def _ver_tuple(ver_or_tag: str) -> tuple[int, int, int] | None:
+    s = (ver_or_tag or "").strip().lstrip("vV")
+    m = re.match(r"^(\d+)\.(\d+)\.(\d+)", s)
+    if not m:
+        return None
+    return (int(m.group(1)), int(m.group(2)), int(m.group(3)))
 
 
 def _read_source_version() -> str:
@@ -226,9 +246,10 @@ def _gh_release_download(repo: str, tag: str, pattern: str) -> bytes:
             return f.read()
 
 
-def _fetch_asset(repo: str, branch: str, filename: str, timeout: float = 15.0) -> bytes:
+def _fetch_asset(repo: str, branch: str, filename: str, timeout: float = 15.0, tag: str = DEFAULT_RELEASE_TAG) -> bytes:
     if repo == CUSTOM_REPO:
-        url = f"https://github.com/{repo}/releases/download/{DEFAULT_RELEASE_TAG}/{filename}"
+        safe_tag = validate_release_tag(tag)
+        url = f"https://github.com/{repo}/releases/download/{safe_tag}/{filename}"
         try:
             with httpx.Client(timeout=timeout, follow_redirects=True) as client:
                 resp = client.get(url)
@@ -236,7 +257,7 @@ def _fetch_asset(repo: str, branch: str, filename: str, timeout: float = 15.0) -
                 return resp.content
         except httpx.HTTPError:
             pass
-        return _gh_release_download(repo, DEFAULT_RELEASE_TAG, filename)
+        return _gh_release_download(repo, safe_tag, filename)
 
     eff_branch = "master" if repo == UPSTREAM_REPO else branch
     url = f"https://raw.githubusercontent.com/{repo}/{eff_branch}/firmware_esp32/{filename}"
@@ -250,10 +271,124 @@ def _fetch_asset(repo: str, branch: str, filename: str, timeout: float = 15.0) -
     return resp.content
 
 
-def check_online_update(repo: str = DEFAULT_REPO, branch: str = DEFAULT_BRANCH) -> dict:
+def _list_cached_tags() -> set[str]:
+    cached: set[str] = set()
+    if not os.path.isdir(VERSIONS_DIR):
+        return cached
+    for name in os.listdir(VERSIONS_DIR):
+        if _RELEASE_TAG_RE.match(name) and name != DEFAULT_RELEASE_TAG:
+            d = os.path.join(VERSIONS_DIR, name)
+            if os.path.isfile(os.path.join(d, "esp32_nat_router.bin")) and os.path.isfile(os.path.join(d, "build_info.txt")):
+                cached.add(name)
+    return cached
+
+
+def list_online_versions(repo: str = DEFAULT_REPO) -> dict:
+    validate_repo_ref(repo, DEFAULT_BRANCH)
+    cached = _list_cached_tags()
+    if repo == UPSTREAM_REPO:
+        return {
+            "repo": repo,
+            "offline": False,
+            "versions": [{"tag": DEFAULT_RELEASE_TAG, "label": "Upstream master (latest)", "cached": False, "is_latest": True}],
+        }
+
+    found: dict[str, dict] = {}
+    offline = False
+    try:
+        with httpx.Client(timeout=8.0, follow_redirects=True) as client:
+            resp = client.get(
+                f"https://api.github.com/repos/{repo}/releases?per_page=20",
+                headers={"Accept": "application/vnd.github+json"},
+            )
+        if resp.status_code == 200:
+            for rel in resp.json():
+                tag = str(rel.get("tag_name") or "").strip()
+                if not _RELEASE_TAG_RE.match(tag):
+                    continue
+                found[tag] = {
+                    "tag": tag,
+                    "name": str(rel.get("name") or tag),
+                    "published_at": str(rel.get("published_at") or ""),
+                    "is_latest": tag == DEFAULT_RELEASE_TAG,
+                    "cached": tag in cached,
+                }
+        else:
+            raise RuntimeError("API non-200")
+    except Exception:
+        gh = shutil.which("gh")
+        if gh:
+            try:
+                res = subprocess.run(
+                    [gh, "release", "list", "--repo", repo, "--limit", "20", "--json", "tagName,name,publishedAt"],
+                    capture_output=True,
+                    text=True,
+                    timeout=10,
+                )
+                if res.returncode == 0:
+                    import json as _json
+                    for rel in _json.loads(res.stdout or "[]"):
+                        tag = str(rel.get("tagName") or "").strip()
+                        if not _RELEASE_TAG_RE.match(tag):
+                            continue
+                        found[tag] = {
+                            "tag": tag,
+                            "name": str(rel.get("name") or tag),
+                            "published_at": str(rel.get("publishedAt") or ""),
+                            "is_latest": tag == DEFAULT_RELEASE_TAG,
+                            "cached": tag in cached,
+                        }
+                else:
+                    offline = True
+            except Exception:
+                offline = True
+        else:
+            offline = True
+
+    for tag in cached:
+        if tag not in found:
+            found[tag] = {
+                "tag": tag,
+                "name": f"{tag} (local cache)",
+                "published_at": "",
+                "is_latest": False,
+                "cached": True,
+            }
+
+    if DEFAULT_RELEASE_TAG not in found:
+        found[DEFAULT_RELEASE_TAG] = {
+            "tag": DEFAULT_RELEASE_TAG,
+            "name": "Latest Release (latest-ota)",
+            "published_at": "",
+            "is_latest": True,
+            "cached": False,
+        }
+
+    def _sort_key(item: dict):
+        if item["tag"] == DEFAULT_RELEASE_TAG:
+            return (1, (999, 999, 999))
+        vt = _ver_tuple(item["tag"])
+        return (0, vt or (0, 0, 0))
+
+    items = sorted(found.values(), key=_sort_key, reverse=True)
+    for item in items:
+        if item["tag"] == DEFAULT_RELEASE_TAG:
+            item["label"] = "Latest (latest-ota)"
+        else:
+            item["label"] = f"{item['tag']} (cached)" if item["cached"] else item["tag"]
+    return {"repo": repo, "offline": offline, "versions": items}
+
+
+def check_online_update(repo: str = DEFAULT_REPO, branch: str = DEFAULT_BRANCH, tag: str = DEFAULT_RELEASE_TAG) -> dict:
     validate_repo_ref(repo, branch)
+    safe_tag = validate_release_tag(tag) if repo == CUSTOM_REPO else DEFAULT_RELEASE_TAG
     local = get_local_firmware_info()
-    raw_info = _fetch_asset(repo, branch, "build_info.txt", timeout=12.0).decode("utf-8", errors="replace")
+    cache_info = os.path.join(VERSIONS_DIR, safe_tag, "build_info.txt") if repo == CUSTOM_REPO else ""
+    if cache_info and os.path.isfile(cache_info):
+        with open(cache_info, "r", encoding="utf-8", errors="replace") as f:
+            raw_info = f.read()
+    else:
+        raw_info = _fetch_asset(repo, branch, "build_info.txt", timeout=12.0, tag=safe_tag).decode("utf-8", errors="replace")
     online = parse_build_info(raw_info)
     local_hash = (local.get("git_hash") or "").strip().lower()
     online_hash = (online.get("git_hash") or "").strip().lower()
@@ -264,56 +399,102 @@ def check_online_update(repo: str = DEFAULT_REPO, branch: str = DEFAULT_BRANCH) 
         or (online_hash and online_hash != local_hash)
         or (online.get("build_time") and online.get("build_time") != local.get("build_time"))
     )
+    lv = _ver_tuple(local.get("version", ""))
+    ov = _ver_tuple(online.get("version", "") or safe_tag)
+    action = "same"
+    if update_available:
+        if lv and ov:
+            action = "upgrade" if ov > lv else ("downgrade" if ov < lv else "switch")
+        else:
+            action = "upgrade"
     channel = "custom" if repo == CUSTOM_REPO else "upstream"
     return {
         "repo": repo,
         "branch": branch,
         "channel": channel,
-        "release_tag": DEFAULT_RELEASE_TAG if repo == CUSTOM_REPO else branch,
+        "release_tag": safe_tag if repo == CUSTOM_REPO else branch,
         "local": local,
         "online": online,
         "update_available": update_available,
+        "action": action,
+        "cached": bool(cache_info and os.path.isfile(cache_info)),
     }
 
 
-def download_online_firmware(repo: str = DEFAULT_REPO, branch: str = DEFAULT_BRANCH) -> dict:
+def _atomic_write_bytes(target_path: str, payload: bytes, make_backup: bool = False):
+    os.makedirs(os.path.dirname(target_path), exist_ok=True)
+    if make_backup and os.path.isfile(target_path):
+        shutil.copy2(target_path, target_path + ".bak")
+    fd, tmp_path = tempfile.mkstemp(dir=os.path.dirname(target_path), prefix=".ota_tmp_")
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(payload)
+        os.replace(tmp_path, target_path)
+    finally:
+        if os.path.exists(tmp_path):
+            os.remove(tmp_path)
+
+
+def download_online_firmware(repo: str = DEFAULT_REPO, branch: str = DEFAULT_BRANCH, tag: str = DEFAULT_RELEASE_TAG) -> dict:
     validate_repo_ref(repo, branch)
-    raw_info = _fetch_asset(repo, branch, "build_info.txt", timeout=15.0)
+    safe_tag = validate_release_tag(tag) if repo == CUSTOM_REPO else DEFAULT_RELEASE_TAG
+    from_cache = False
+    cache_dir = os.path.join(VERSIONS_DIR, safe_tag) if (repo == CUSTOM_REPO and safe_tag != DEFAULT_RELEASE_TAG) else ""
+    sig_raw = b""
+    if cache_dir and os.path.isfile(os.path.join(cache_dir, "esp32_nat_router.bin")) and os.path.isfile(os.path.join(cache_dir, "build_info.txt")):
+        with open(os.path.join(cache_dir, "build_info.txt"), "rb") as f:
+            raw_info = f.read()
+        with open(os.path.join(cache_dir, "esp32_nat_router.bin"), "rb") as f:
+            bin_data = f.read()
+        sig_cache = os.path.join(cache_dir, "esp32_nat_router.bin.sig")
+        if os.path.isfile(sig_cache):
+            with open(sig_cache, "rb") as f:
+                sig_raw = f.read()
+        from_cache = True
+    else:
+        raw_info = _fetch_asset(repo, branch, "build_info.txt", timeout=15.0, tag=safe_tag)
+        bin_data = _fetch_asset(repo, branch, "esp32_nat_router.bin", timeout=60.0, tag=safe_tag)
+
     parsed = parse_build_info(raw_info.decode("utf-8", errors="replace"))
-    bin_data = _fetch_asset(repo, branch, "esp32_nat_router.bin", timeout=60.0)
     meta = validate_firmware_binary(bin_data, expected_sha256=parsed.get("sha256", ""))
     ecdsa_verified = False
     if repo == CUSTOM_REPO:
         sig_b64 = parsed.get("signature", "")
+        if not sig_b64 and sig_raw:
+            sig_b64 = base64.b64encode(sig_raw).decode("ascii")
         if not sig_b64:
-            sig_raw = _fetch_asset(repo, branch, "esp32_nat_router.bin.sig", timeout=15.0)
+            sig_raw = _fetch_asset(repo, branch, "esp32_nat_router.bin.sig", timeout=15.0, tag=safe_tag)
             sig_b64 = base64.b64encode(sig_raw).decode("ascii")
         ecdsa_verified = verify_ota_ecdsa_signature(bin_data, sig_b64)
+        if not sig_raw and sig_b64:
+            sig_raw = base64.b64decode("".join(sig_b64.split()))
     meta["ecdsa_verified"] = ecdsa_verified
-    os.makedirs(FW_DIR, exist_ok=True)
+    meta["from_cache"] = from_cache
+    meta["tag"] = safe_tag
 
-    for target_path, payload in ((BIN_PATH, bin_data), (INFO_PATH, raw_info)):
-        if os.path.isfile(target_path):
-            shutil.copy2(target_path, target_path + ".bak")
-        fd, tmp_path = tempfile.mkstemp(dir=FW_DIR, prefix=".ota_tmp_")
-        try:
-            with os.fdopen(fd, "wb") as f:
-                f.write(payload)
-            os.replace(tmp_path, target_path)
-        finally:
-            if os.path.exists(tmp_path):
-                os.remove(tmp_path)
+    os.makedirs(FW_DIR, exist_ok=True)
+    _atomic_write_bytes(BIN_PATH, bin_data, make_backup=True)
+    _atomic_write_bytes(INFO_PATH, raw_info, make_backup=True)
+    if sig_raw:
+        _atomic_write_bytes(SIG_PATH, sig_raw, make_backup=False)
+    if cache_dir and not from_cache:
+        _atomic_write_bytes(os.path.join(cache_dir, "esp32_nat_router.bin"), bin_data)
+        _atomic_write_bytes(os.path.join(cache_dir, "build_info.txt"), raw_info)
+        if sig_raw:
+            _atomic_write_bytes(os.path.join(cache_dir, "esp32_nat_router.bin.sig"), sig_raw)
 
     updated = get_local_firmware_info()
+    src_lbl = "cached" if from_cache else "downloaded"
     msg = (
-        "Latest firmware downloaded, SHA-256 and ECDSA P-256 verified."
+        f"Version {updated.get('version') or safe_tag} {src_lbl}, SHA-256 & ECDSA P-256 verified."
         if ecdsa_verified
-        else "Latest firmware downloaded and SHA-256 verified."
+        else f"Version {updated.get('version') or safe_tag} {src_lbl} and SHA-256 verified."
     )
     return {
         "ok": True,
         "msg": msg,
         "repo": repo,
+        "tag": safe_tag,
         "verified": meta,
         "local": updated,
     }

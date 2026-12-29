@@ -25,10 +25,12 @@ from configure_wifi import (
 from flash_extender import erase_flash, flash_firmware
 from ota_manager import (
     DEFAULT_BRANCH,
+    DEFAULT_RELEASE_TAG,
     DEFAULT_REPO,
     check_online_update,
     download_online_firmware,
     get_local_firmware_info,
+    list_online_versions,
     probe_esp32_web,
     push_ota_over_wifi,
     run_local_tamper_self_test,
@@ -183,6 +185,7 @@ class FlashRequest(BaseModel):
 class OtaRepoRequest(BaseModel):
     repo: str = DEFAULT_REPO
     branch: str = DEFAULT_BRANCH
+    tag: str = Field(default=DEFAULT_RELEASE_TAG, max_length=32)
 
 
 class OtaPushRequest(BaseModel):
@@ -349,18 +352,24 @@ def api_serial_flash(req: FlashRequest):
     }
 
 
+@app.get("/api/ota/versions")
+def api_ota_versions(repo: str = Query(default=DEFAULT_REPO)):
+    return {"ok": True, **list_online_versions(repo=repo)}
+
+
 @app.get("/api/ota/check")
 def api_ota_check(
     repo: str = Query(default=DEFAULT_REPO),
     branch: str = Query(default=DEFAULT_BRANCH),
+    tag: str = Query(default=DEFAULT_RELEASE_TAG),
 ):
-    result = check_online_update(repo=repo, branch=branch)
+    result = check_online_update(repo=repo, branch=branch, tag=tag)
     return {"ok": True, **result}
 
 
 @app.post("/api/ota/download")
 def api_ota_download(req: OtaRepoRequest):
-    return download_online_firmware(repo=req.repo, branch=req.branch)
+    return download_online_firmware(repo=req.repo, branch=req.branch, tag=req.tag)
 
 
 @app.get("/api/esp/probe")

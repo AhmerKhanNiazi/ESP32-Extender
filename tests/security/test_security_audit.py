@@ -278,6 +278,50 @@ class TestSecurityAudit(unittest.TestCase):
         self.assertIn("X-OTA-Signature", captured["headers"])
         self.assertTrue(len(captured["headers"]["X-OTA-Signature"]) > 20)
 
+    def test_16_release_tag_allowlist_blocks_traversal_and_injection(self):
+        from ota_manager import validate_release_tag
+
+        for ok_tag in ("latest-ota", "v2.7.2", "v2.8.0", "v2.8.1"):
+            self.assertEqual(validate_release_tag(ok_tag), ok_tag)
+        for bad_tag in ("../main", "v2.8.0/evil", "v2.8;rm -rf /", "http://evil.com", "master", "v2.8"):
+            with self.assertRaises(ValueError, msg=f"Should block tag {bad_tag!r}"):
+                validate_release_tag(bad_tag)
+
+        r_bad = self.client.get("/api/ota/check", params={"tag": "../secret"})
+        self.assertEqual(r_bad.status_code, 400)
+        self.assertFalse(r_bad.json()["ok"])
+
+        r_dl_bad = self.client.post(
+            "/api/ota/download",
+            headers=self.valid_headers,
+            json={"repo": "AhmerKhanNiazi/ESP32-Extender", "tag": "evil;cmd"},
+        )
+        self.assertEqual(r_dl_bad.status_code, 400)
+        self.assertFalse(r_dl_bad.json()["ok"])
+
+    def test_17_ota_versions_endpoint_lists_cached_and_latest(self):
+        r = self.client.get("/api/ota/versions")
+        self.assertEqual(r.status_code, 200)
+        body = r.json()
+        self.assertTrue(body["ok"])
+        tags = [v["tag"] for v in body["versions"]]
+        self.assertIn("latest-ota", tags)
+        self.assertEqual(tags[0], "latest-ota")
+
+    def test_18_firmware_config_has_version_selector_and_tag_validation(self):
+        with open(os.path.join(BASE_DIR, "firmware_src", "components", "http_server", "http_server.c"), "r", encoding="utf-8") as f:
+            src = f.read()
+        self.assertIn("is_valid_ota_tag(", src)
+        self.assertIn("s_ota_target_tag", src)
+        self.assertIn('"/api/ota-online-check"', src)
+        self.assertIn('"/api/ota-online-update"', src)
+        with open(os.path.join(BASE_DIR, "firmware_src", "components", "http_server", "pages", "page_config.h"), "r", encoding="utf-8") as f:
+            cfg = f.read()
+        self.assertIn("onlineOtaTag", cfg)
+        self.assertIn("v2.8.1", cfg)
+        self.assertIn("v2.8.0", cfg)
+        self.assertIn("v2.7.2", cfg)
+
 
 if __name__ == "__main__":
     unittest.main()

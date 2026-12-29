@@ -659,6 +659,18 @@
               <button class="seg-btn" type="button" data-repo="martin-ger/esp32_nat_router">Upstream</button>
             </div>
           </div>
+          <div class="field" style="max-width:380px">
+            <label class="field-label" for="otaVersionSelect">
+              Target Release Version (Upgrade / Downgrade)
+              <span class="help-wrap"><button class="help-btn" type="button" aria-label="Help">?</button><span class="help-pop">Choose any ECDSA-signed release version to stage, upgrade, or downgrade for live demos.</span></span>
+            </label>
+            <div style="display:flex;gap:8px;align-items:center">
+              <select class="select mono" id="otaVersionSelect" aria-label="Target release version">
+                <option value="latest-ota">Latest (latest-ota)</option>
+              </select>
+              <button class="btn btn-sm" id="refreshVersionsBtn" type="button">Refresh</button>
+            </div>
+          </div>
           <div class="grid-2">
             <div class="kpi-card">
               <div class="kpi-label">Local Staged Binary</div>
@@ -667,7 +679,7 @@
             </div>
             <div class="kpi-card">
               <div class="kpi-label" style="display:flex;justify-content:space-between;align-items:center;gap:8px">
-                <span>GitHub Release</span>
+                <span>Selected Release</span>
                 <span class="pill" id="otaSigBadge"><span class="dot"></span><span>Unchecked</span></span>
               </div>
               <div class="kpi-val mono tnum" id="otaOnlineHash">Not checked</div>
@@ -676,8 +688,8 @@
           </div>
           <div class="kpi-meta mono tnum" id="otaSha" style="white-space:normal;word-break:break-all">SHA-256: -</div>
           <div class="actions">
-            <button class="btn" id="checkOtaBtn" type="button">Check Updates</button>
-            <button class="btn btn-primary" id="downloadOtaBtn" type="button">Download &amp; Verify ECDSA + SHA-256</button>
+            <button class="btn" id="checkOtaBtn" type="button">Check Selected</button>
+            <button class="btn btn-primary" id="downloadOtaBtn" type="button">Stage &amp; Verify Selected</button>
             <button class="btn" id="tamperTestBtn" type="button">Simulate Tampered OTA</button>
           </div>
           <div class="tamper-box" id="tamperBox" aria-live="polite"></div>
@@ -777,6 +789,7 @@
     dirty: false,
     rssiHistory: [],
     lastVersion: "",
+    stagedVersion: "",
   };
   const $ = (id) => document.getElementById(id);
   const TITLES = {
@@ -910,6 +923,7 @@
       state.otaRepo = btn.dataset.repo;
       $("otaOnlineHash").textContent = "Not checked";
       $("otaOnlineMeta").textContent = btn.dataset.repo;
+      loadOtaVersions();
     });
   });
 
@@ -974,7 +988,7 @@
     }
   });
 
-  const LOCK_IDS = ["applyBtn", "readStatusBtn", "readStatusBtn2", "flashBtn", "pushOtaBtn", "downloadOtaBtn", "checkOtaBtn", "tamperTestBtn", "probeBtn", "refreshBtn"];
+  const LOCK_IDS = ["applyBtn", "readStatusBtn", "readStatusBtn2", "flashBtn", "pushOtaBtn", "downloadOtaBtn", "checkOtaBtn", "refreshVersionsBtn", "tamperTestBtn", "probeBtn", "refreshBtn"];
   function setGlobalBusy(on) {
     state.busy = on;
     LOCK_IDS.forEach((id) => {
@@ -1046,11 +1060,48 @@
       return;
     }
     const kb = (fw.size_bytes / 1024).toFixed(1) + " KB";
+    state.stagedVersion = fw.version || "";
     $("otaLocalHash").textContent = fw.git_hash || "-";
     $("otaLocalMeta").textContent = `v${fw.version || "?"} · ${fw.build_time} · ${kb}`;
     $("otaSha").textContent = `SHA-256: ${fw.sha256}`;
     if (fw.signature) setOtaSigBadge("pill ok", "ECDSA P-256 Signed");
     else setOtaSigBadge("pill warn", "No Signature");
+  }
+
+  function verCmp(a, b) {
+    const pa = String(a || "").replace(/^v/i, "").split(".").map(Number);
+    const pb = String(b || "").replace(/^v/i, "").split(".").map(Number);
+    if (pa.length < 3 || pb.length < 3 || pa.some(isNaN) || pb.some(isNaN)) return 0;
+    for (let i = 0; i < 3; i++) { if (pa[i] !== pb[i]) return pa[i] > pb[i] ? 1 : -1; }
+    return 0;
+  }
+
+  async function loadOtaVersions() {
+    const sel = $("otaVersionSelect");
+    if (!sel) return;
+    const prev = sel.value || "latest-ota";
+    try {
+      const data = await api(`/api/ota/versions?repo=${encodeURIComponent(state.otaRepo)}`);
+      sel.textContent = "";
+      (data.versions || []).forEach((v) => {
+        const opt = document.createElement("option");
+        opt.value = v.tag;
+        opt.textContent = v.label || v.tag;
+        if (v.tag === prev) opt.selected = true;
+        sel.appendChild(opt);
+      });
+      if (!sel.value && sel.options.length) sel.options[0].selected = true;
+      updateSelectedTagLabels();
+      if (data.offline) toast("Offline mode: showing locally cached versions.", "ok");
+    } catch (err) {
+      toast(err.message, "err");
+    }
+  }
+
+  function updateSelectedTagLabels() {
+    const tag = ($("otaVersionSelect") && $("otaVersionSelect").value) || "latest-ota";
+    const lbl = tag === "latest-ota" ? "Latest" : tag;
+    if ($("downloadOtaBtn")) $("downloadOtaBtn").textContent = `Stage & Verify ${lbl}`;
   }
 
   function setPill(el, cls, text) {
@@ -1256,6 +1307,7 @@
         });
       }
       await pollLive();
+      loadOtaVersions();
     } catch (err) {
       showBanner("err", err.message, "Retry", refreshHealth);
     }
@@ -1322,16 +1374,29 @@
   $("readStatusBtn").addEventListener("click", () => doReadStatus($("readStatusBtn")));
   $("readStatusBtn2").addEventListener("click", () => doReadStatus($("readStatusBtn2")));
 
+  $("otaVersionSelect").addEventListener("change", () => {
+    updateSelectedTagLabels();
+    $("otaOnlineHash").textContent = "Not checked";
+    $("otaOnlineMeta").textContent = `Tag: ${$("otaVersionSelect").value}`;
+  });
+  $("refreshVersionsBtn").addEventListener("click", () => withBusy($("refreshVersionsBtn"), "Loading...", loadOtaVersions));
+
   $("checkOtaBtn").addEventListener("click", () => withBusy($("checkOtaBtn"), "Checking...", async () => {
     try {
-      const res = await api(`/api/ota/check?repo=${encodeURIComponent(state.otaRepo)}`);
+      const tag = $("otaVersionSelect").value || "latest-ota";
+      const res = await api(`/api/ota/check?repo=${encodeURIComponent(state.otaRepo)}&tag=${encodeURIComponent(tag)}`);
       updateStagedFw(res.local);
       $("otaOnlineHash").textContent = res.online.git_hash || "Unknown";
-      $("otaOnlineMeta").textContent = `v${res.online.version || "?"} · ${res.online.build_time || "-"}`;
+      $("otaOnlineMeta").textContent = `v${res.online.version || "?"} · ${res.release_tag}${res.cached ? " · cached" : ""}`;
       if (res.online.signature) setOtaSigBadge("pill ok", "ECDSA P-256 Signed");
       else if (state.otaRepo === "AhmerKhanNiazi/ESP32-Extender") setOtaSigBadge("pill err", "Unsigned");
       else setOtaSigBadge("pill warn", "Upstream (SHA-256)");
-      toast(res.update_available ? `New release available: v${res.online.version || "new"}.` : "Staged firmware is up to date.", "ok");
+      const actMsg = res.action === "downgrade"
+        ? `Ready to downgrade staged binary to v${res.online.version}.`
+        : res.action === "upgrade"
+        ? `Update available: v${res.online.version}.`
+        : "Selected version is already staged.";
+      toast(actMsg, "ok");
     } catch (err) {
       toast(err.message, "err");
     }
@@ -1339,15 +1404,19 @@
 
   $("downloadOtaBtn").addEventListener("click", () => withBusy($("downloadOtaBtn"), "Verifying...", async () => {
     try {
-      const res = await api("/api/ota/download", { method: "POST", body: JSON.stringify({ repo: state.otaRepo }) });
+      const tag = $("otaVersionSelect").value || "latest-ota";
+      const res = await api("/api/ota/download", { method: "POST", body: JSON.stringify({ repo: state.otaRepo, tag }) });
       updateStagedFw(res.local);
-      appendLog(`Verified OTA (${res.repo}): ${res.verified.size_bytes} bytes, SHA-256 ${res.verified.sha256}, ECDSA=${res.verified.ecdsa_verified}`);
-      toast(res.verified.ecdsa_verified ? "Firmware verified (ECDSA P-256 + SHA-256)." : "Firmware downloaded and SHA-256 verified.", "ok");
+      $("otaOnlineHash").textContent = res.local.git_hash || "-";
+      $("otaOnlineMeta").textContent = `v${res.local.version || "?"} · staged${res.verified.from_cache ? " (cache)" : ""}`;
+      appendLog(`Staged OTA (${res.tag}): v${res.local.version}, ${res.verified.size_bytes} bytes, SHA-256 ${res.verified.sha256}, ECDSA=${res.verified.ecdsa_verified}, cache=${res.verified.from_cache}`);
+      toast(res.msg || "Firmware staged & verified.", "ok");
+      loadOtaVersions();
     } catch (err) {
       appendLog("OTA ERROR: " + err.message);
       toast(err.message, "err");
     }
-  }, ["Downloading release binary...", "Verifying magic 0xE9, SHA-256 & ECDSA P-256...", "Staging firmware..."]));
+  }, ["Loading selected version...", "Verifying magic 0xE9, SHA-256 & ECDSA P-256...", "Staging firmware..."]));
 
   $("tamperTestBtn").addEventListener("click", () => withBusy($("tamperTestBtn"), "Testing...", async () => {
     const box = $("tamperBox");
@@ -1409,10 +1478,15 @@
 
   $("pushOtaBtn").addEventListener("click", () => {
     const host = $("otaHost").value.trim() || "192.168.4.1";
+    const cmp = (state.lastVersion && state.stagedVersion) ? verCmp(state.stagedVersion, state.lastVersion) : 0;
+    const modeLabel = cmp < 0 ? "Downgrade" : (cmp > 0 ? "Upgrade" : "Flash");
+    const verSummary = (state.lastVersion && state.stagedVersion)
+      ? ` (${modeLabel}: v${state.lastVersion} -> v${state.stagedVersion})`
+      : "";
     openConfirm(
-      "Push Wireless OTA Update",
-      `Upload the ECDSA-signed firmware image to http://${host}/api/ota-upload? The device will swap OTA slots and reboot.`,
-      "Push Update",
+      `Push Wireless OTA ${modeLabel}${verSummary}`,
+      `Upload the ECDSA-signed firmware image${verSummary} to http://${host}/api/ota-upload? The device will swap OTA slots and reboot.`,
+      `${modeLabel} Now`,
       () => withBusy($("pushOtaBtn"), "Uploading...", async () => {
         try {
           const res = await api("/api/ota/push", {
