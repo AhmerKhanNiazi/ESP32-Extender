@@ -17,6 +17,7 @@ from configure_wifi import (
     DEFAULT_LED_GPIO,
     DEFAULT_WATCHDOG_S,
     DEFAULT_WEB_BIND,
+    apply_security_settings,
     configure_device,
     find_esp32_port,
     list_serial_ports,
@@ -58,9 +59,10 @@ PRESETS = [
 
 SERIAL_LOCK = threading.Lock()
 
+WORKBENCH_PORT = os.environ.get("WORKBENCH_PORT", "8787").strip() or "8787"
 WORKBENCH_CSRF_TOKEN = secrets.token_hex(32)
-ALLOWED_HOSTS = frozenset({"127.0.0.1:8787", "localhost:8787", "127.0.0.1", "localhost", "testserver"})
-ALLOWED_ORIGINS = frozenset({"http://127.0.0.1:8787", "http://localhost:8787", "http://testserver"})
+ALLOWED_HOSTS = frozenset({f"127.0.0.1:{WORKBENCH_PORT}", f"localhost:{WORKBENCH_PORT}", "127.0.0.1:8787", "localhost:8787", "127.0.0.1", "localhost", "testserver"})
+ALLOWED_ORIGINS = frozenset({f"http://127.0.0.1:{WORKBENCH_PORT}", f"http://localhost:{WORKBENCH_PORT}", "http://127.0.0.1:8787", "http://localhost:8787", "http://testserver"})
 MUTATING_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 
 SECURITY_HEADERS = {
@@ -193,6 +195,24 @@ class OtaPushRequest(BaseModel):
     router_password: str = Field(default="", max_length=64)
 
 
+class SecurityUpdateRequest(BaseModel):
+    port: Optional[str] = None
+    web_pass: str = Field(default="", max_length=64)
+    ap_auth: Literal["wpa2", "wpa3", "wpa2wpa3"] = DEFAULT_AP_AUTH
+    isolate_lan: bool = True
+    ap_only_web: bool = True
+    watchdog_s: int = Field(default=DEFAULT_WATCHDOG_S, ge=0, le=65535)
+    status_led_dns: bool = True
+    lockdown_web_ui: bool = False
+    ap_ip: str = Field(default="192.168.4.1")
+    reboot_if_needed: bool = True
+
+    @field_validator("ap_ip")
+    @classmethod
+    def check_sec_ip(cls, v: str) -> str:
+        return _validate_optional_ipv4(v)
+
+
 @app.get("/")
 def serve_ui():
     if not os.path.isfile(UI_INDEX):
@@ -285,10 +305,38 @@ def api_serial_status(req: SerialPortRequest):
     if not SERIAL_LOCK.acquire(blocking=False):
         return JSONResponse(status_code=409, content={"ok": False, "error": "COM port is busy with another operation."})
     try:
-        data = read_device_status(port)
+        data = read_device_status(port, include_extra=True)
     finally:
         SERIAL_LOCK.release()
     return {"ok": True, **data}
+
+
+@app.post("/api/serial/security")
+def api_serial_security(req: SecurityUpdateRequest):
+    port = req.port or find_esp32_port()
+    if not port:
+        return JSONResponse(
+            status_code=400,
+            content={"ok": False, "error": "No ESP32 COM port detected. Check USB cable and driver."},
+        )
+    if not SERIAL_LOCK.acquire(blocking=False):
+        return JSONResponse(status_code=409, content={"ok": False, "error": "COM port is busy with another operation."})
+    try:
+        res = apply_security_settings(
+            port=port,
+            web_pass=req.web_pass,
+            ap_auth=req.ap_auth,
+            isolate_lan=req.isolate_lan,
+            ap_only_web=req.ap_only_web,
+            watchdog_s=req.watchdog_s,
+            status_led_dns=req.status_led_dns,
+            lockdown_web_ui=req.lockdown_web_ui,
+            ap_ip=req.ap_ip,
+            reboot_if_needed=req.reboot_if_needed,
+        )
+    finally:
+        SERIAL_LOCK.release()
+    return {"ok": True, **res}
 
 
 @app.post("/api/serial/configure")

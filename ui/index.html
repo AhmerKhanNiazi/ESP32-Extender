@@ -534,9 +534,10 @@
           </div>
 
           <div class="divider"></div>
+          <div id="accessHintSetup" class="kpi-meta" style="white-space:normal;line-height:1.5;color:var(--warn)"></div>
           <div class="actions">
             <button class="btn btn-primary" id="applyBtn" type="button">Apply &amp; Restart</button>
-            <button class="btn" id="readStatusBtn" type="button">Read Full Config</button>
+            <button class="btn" id="readStatusBtn" type="button">Sync from ESP32</button>
             <a class="btn" id="openEspSetupLink" href="http://192.168.4.1/" target="_blank" rel="noopener noreferrer">Open ESP32 UI</a>
           </div>
         </div>
@@ -583,7 +584,7 @@
         <div class="card">
           <div class="card-head">
             <h2 class="card-title">Security &amp; Network Hardening</h2>
-            <span class="pill ok"><span class="dot"></span><span>Recommended Defaults</span></span>
+            <span class="pill" id="secSyncPill"><span class="dot"></span><span>Waiting for ESP32</span></span>
           </div>
 
           <div class="grid-2">
@@ -645,6 +646,14 @@
               <span class="help-wrap"><button class="help-btn" type="button" aria-label="Help">?</button><span class="help-pop">Closes HTTP port 80 and SSH on the ESP32 completely. Re-enable over USB when needed.</span></span>
             </div>
             <button class="switch" type="button" role="switch" aria-checked="false" id="swLock" aria-label="Exam Lockdown"></button>
+          </div>
+
+          <div class="divider"></div>
+          <div id="accessHintSec" class="kpi-meta" style="white-space:normal;line-height:1.5"></div>
+          <div class="actions">
+            <button class="btn btn-primary" id="applySecBtn" type="button">Apply Security Live</button>
+            <button class="btn" id="syncSecBtn" type="button">Sync from ESP32</button>
+            <a class="btn" id="openEspSecLink" href="http://192.168.4.1/" target="_blank" rel="noopener noreferrer">Open ESP32 UI</a>
           </div>
         </div>
       </section>
@@ -787,6 +796,9 @@
     confirmAction: null,
     busy: false,
     dirty: false,
+    formDirty: false,
+    secDirty: false,
+    hydrated: false,
     rssiHistory: [],
     lastVersion: "",
     stagedVersion: "",
@@ -867,8 +879,18 @@
   function hideBanner() { $("banner").className = "banner"; }
 
   function sw(id) { return $(id).getAttribute("aria-checked") === "true"; }
+  function setSw(id, val) { if ($(id)) $(id).setAttribute("aria-checked", val ? "true" : "false"); }
+  function markSecDirty(dirty) {
+    state.secDirty = dirty;
+    state.dirty = dirty || state.formDirty;
+    if (dirty) setPill($("secSyncPill"), "pill warn tnum", "Unsaved Changes");
+    else if (state.hydrated) setPill($("secSyncPill"), "pill ok tnum", "Synced with ESP32");
+  }
   document.querySelectorAll(".switch").forEach((el) => {
-    el.addEventListener("click", () => el.setAttribute("aria-checked", el.getAttribute("aria-checked") === "true" ? "false" : "true"));
+    el.addEventListener("click", () => {
+      el.setAttribute("aria-checked", el.getAttribute("aria-checked") === "true" ? "false" : "true");
+      if (el.id !== "swErase") markSecDirty(true);
+    });
   });
 
   document.querySelectorAll(".help-btn").forEach((btn) => {
@@ -901,8 +923,11 @@
     if (sv && $("view-" + sv)) showView(sv);
   } catch {}
   $("liveToggleBtn").textContent = state.liveEnabled ? "Pause Live" : "Resume Live";
-  document.querySelectorAll("#view-setup input, #view-security input").forEach((inp) => {
-    inp.addEventListener("input", () => { state.dirty = true; });
+  document.querySelectorAll("#view-setup input").forEach((inp) => {
+    inp.addEventListener("input", () => { state.formDirty = true; state.dirty = true; });
+  });
+  document.querySelectorAll("#view-security input").forEach((inp) => {
+    inp.addEventListener("input", () => { markSecDirty(true); });
   });
   window.addEventListener("beforeunload", (e) => {
     if (state.dirty) { e.preventDefault(); e.returnValue = ""; }
@@ -913,6 +938,7 @@
       document.querySelectorAll("[data-auth]").forEach((b) => b.classList.remove("active"));
       btn.classList.add("active");
       state.apAuth = btn.dataset.auth;
+      markSecDirty(true);
     });
   });
 
@@ -988,7 +1014,7 @@
     }
   });
 
-  const LOCK_IDS = ["applyBtn", "readStatusBtn", "readStatusBtn2", "flashBtn", "pushOtaBtn", "downloadOtaBtn", "checkOtaBtn", "refreshVersionsBtn", "tamperTestBtn", "probeBtn", "refreshBtn"];
+  const LOCK_IDS = ["applyBtn", "applySecBtn", "syncSecBtn", "readStatusBtn", "readStatusBtn2", "flashBtn", "pushOtaBtn", "downloadOtaBtn", "checkOtaBtn", "refreshVersionsBtn", "tamperTestBtn", "probeBtn", "refreshBtn"];
   function setGlobalBusy(on) {
     state.busy = on;
     LOCK_IDS.forEach((id) => {
@@ -1122,7 +1148,63 @@
     const clean = (ip || "192.168.4.1").trim();
     if (/^(192\.168|10\.|172\.(1[6-9]|2\d|3[01]))/.test(clean) || /^[a-z0-9-]+\.local$/i.test(clean)) {
       if ($("openEspSetupLink")) $("openEspSetupLink").href = `http://${clean}/`;
+      if ($("openEspSecLink")) $("openEspSecLink").href = `http://${clean}/`;
       if ($("openEspOtaLink")) $("openEspOtaLink").href = `http://${clean}/config`;
+    }
+  }
+
+  function hydrateFromTelemetry(t, force = false) {
+    if (!t) return;
+    if (!state.formDirty || force) {
+      if (t.sta_ssid) $("staSsid").value = t.sta_ssid;
+      if (t.ap_ssid) $("apSsid").value = t.ap_ssid;
+      if (t.hostname) $("hostname").value = t.hostname;
+      if (t.ap_ip) $("apIp").value = t.ap_ip;
+      if (force) state.formDirty = false;
+    }
+    if (!state.secDirty || force) {
+      if (t.ap_auth) {
+        state.apAuth = t.ap_auth;
+        document.querySelectorAll("[data-auth]").forEach((b) => b.classList.toggle("active", b.dataset.auth === t.ap_auth));
+      }
+      if (typeof t.web_bind_ap_only === "boolean") setSw("swApOnly", t.web_bind_ap_only);
+      if (typeof t.web_disabled === "boolean") setSw("swLock", t.web_disabled);
+      if (typeof t.watchdog_s === "number") setSw("swWatchdog", t.watchdog_s > 0);
+      if (typeof t.acl_isolated === "boolean") setSw("swIso", t.acl_isolated);
+      if (t.led_gpio) setSw("swTune", t.led_gpio !== "none" || !!t.ap_dns);
+      state.hydrated = true;
+      state.secDirty = false;
+      state.dirty = state.formDirty;
+      setPill($("secSyncPill"), "pill ok tnum", "Synced with ESP32");
+    }
+
+    const apIp = t.ap_ip || "192.168.4.1";
+    const staIp = t.uplink_ip || "";
+    const apSsid = t.ap_ssid || "TeamESP 32";
+    const isApOnly = t.web_bind_ap_only === true;
+    let hintText = "";
+    let hintColor = "var(--text-secondary)";
+    let bestUrl = apIp;
+    if (t.web_disabled === true) {
+      hintText = "Exam Lockdown ON: Web UI is disabled. Turn OFF Exam Lockdown and click Apply Security Live to re-enable.";
+      hintColor = "var(--err)";
+    } else if (isApOnly) {
+      bestUrl = apIp;
+      hintText = staIp
+        ? `AP-Only Lock is ON: connect PC to Wi-Fi "${apSsid}" for http://${apIp}/ — OR turn OFF "AP-Only Admin UI Lock" and click Apply Security Live to open http://${staIp}/ from Ethernet/LAN.`
+        : `AP-Only Lock is ON: connect PC to Wi-Fi "${apSsid}" to open http://${apIp}/.`;
+      hintColor = "var(--warn)";
+    } else if (staIp) {
+      bestUrl = staIp;
+      hintText = `LAN Access Enabled: open http://${staIp}/ from Ethernet/main Wi-Fi (or http://${apIp}/ on "${apSsid}").`;
+      hintColor = "var(--ok)";
+    }
+    ["accessHintSetup", "accessHintSec"].forEach((id) => {
+      if ($(id)) { $(id).textContent = hintText; $(id).style.color = hintColor; }
+    });
+    updateEspLinks(bestUrl);
+    if ($("otaHost") && (!state.formDirty || force)) {
+      $("otaHost").value = bestUrl;
     }
   }
 
@@ -1259,10 +1341,10 @@
       state.lastVersion = t.version;
       $("kpiFw").textContent = `v${t.version}`;
       $("sideVer").textContent = `v${t.version}`;
-      $("kpiFwMeta").textContent = `AP: ${t.ap_ip || "192.168.4.1"}`;
+      $("kpiFwMeta").textContent = t.uplink_ip ? `LAN: ${t.uplink_ip}` : `AP: ${t.ap_ip || "192.168.4.1"}`;
       $("hwNodeIp").textContent = t.ap_ip || "192.168.4.1";
-      updateEspLinks(t.ap_ip || "192.168.4.1");
     }
+    hydrateFromTelemetry(t, false);
     renderSecurityTelemetry(t);
   }
 
@@ -1346,6 +1428,8 @@
       const res = await api("/api/serial/configure", { method: "POST", body: JSON.stringify(payload) });
       appendLog(res.log);
       state.dirty = false;
+      state.formDirty = false;
+      state.secDirty = false;
       $("otaHost").value = payload.ap_ip || "192.168.4.1";
       $("hwNodeIp").textContent = $("otaHost").value;
       toast("Configuration applied and device restarted.", "ok");
@@ -1357,15 +1441,41 @@
     }
   }, ["Opening USB serial...", "Writing configuration & ACLs...", "Restarting ESP32..."]));
 
+  async function syncPorts() {
+    try {
+      const data = await api("/api/ports");
+      const sel = $("portSelect");
+      if (!sel) return;
+      const prev = sel.value;
+      sel.textContent = "";
+      if (!data.ports.length) {
+        const opt = document.createElement("option");
+        opt.value = "";
+        opt.textContent = "No COM port";
+        sel.appendChild(opt);
+      } else {
+        data.ports.forEach((p) => {
+          const opt = document.createElement("option");
+          opt.value = p.device;
+          opt.textContent = `${p.device}${p.likely_esp32 ? " (ESP32)" : ""}`;
+          if ((prev && p.device === prev) || (!prev && p.device === data.selected_port)) opt.selected = true;
+          sel.appendChild(opt);
+        });
+      }
+    } catch {}
+  }
+  window.addEventListener("focus", syncPorts);
+
   async function doReadStatus(btn) {
-    await withBusy(btn, "Reading...", async () => {
+    await withBusy(btn, "Syncing...", async () => {
       try {
         const res = await api("/api/serial/status", {
           method: "POST",
           body: JSON.stringify({ port: $("portSelect").value || null }),
         });
         appendLog(`=== ${res.port} ===\n${res.raw_status}\n${res.raw_config}\n${res.raw_ota}`);
-        toast("Device configuration loaded into console.", "ok", "View Log", () => showView("flash"));
+        if (res.telemetry) hydrateFromTelemetry(res.telemetry, true);
+        toast("Synced real hardware config from ESP32.", "ok", "View Log", () => showView("flash"));
       } catch (err) {
         toast(err.message, "err");
       }
@@ -1373,6 +1483,35 @@
   }
   $("readStatusBtn").addEventListener("click", () => doReadStatus($("readStatusBtn")));
   $("readStatusBtn2").addEventListener("click", () => doReadStatus($("readStatusBtn2")));
+  $("syncSecBtn").addEventListener("click", () => doReadStatus($("syncSecBtn")));
+
+  $("applySecBtn").addEventListener("click", () => withBusy($("applySecBtn"), "Applying...", async () => {
+    try {
+      const payload = {
+        port: $("portSelect").value || null,
+        web_pass: $("webPass").value,
+        ap_auth: state.apAuth,
+        isolate_lan: sw("swIso"),
+        ap_only_web: sw("swApOnly"),
+        watchdog_s: sw("swWatchdog") ? 120 : 0,
+        status_led_dns: sw("swTune"),
+        lockdown_web_ui: sw("swLock"),
+        ap_ip: $("apIp").value.trim() || "192.168.4.1",
+        reboot_if_needed: true,
+      };
+      const res = await api("/api/serial/security", { method: "POST", body: JSON.stringify(payload) });
+      appendLog(res.log);
+      $("webPass").value = "";
+      if (res.telemetry) hydrateFromTelemetry(res.telemetry, true);
+      const targetMsg = res.web_bind === "ap,sta" && res.telemetry && res.telemetry.uplink_ip
+        ? `Security applied live! Open http://${res.telemetry.uplink_ip}/`
+        : "Security settings applied live & verified from ESP32.";
+      toast(targetMsg, "ok");
+    } catch (err) {
+      appendLog("SECURITY ERROR: " + err.message);
+      toast(err.message, "err");
+    }
+  }, ["Connecting to ESP32 CLI...", "Applying security & Web UI bind...", "Verifying live state..."]));
 
   $("otaVersionSelect").addEventListener("change", () => {
     updateSelectedTagLabels();

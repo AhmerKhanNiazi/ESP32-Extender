@@ -322,6 +322,65 @@ class TestSecurityAudit(unittest.TestCase):
         self.assertIn("v2.8.0", cfg)
         self.assertIn("v2.7.2", cfg)
 
+    def test_19_serial_security_endpoint_csrf_and_validation(self):
+        r_no_csrf = self.client.post("/api/serial/security", json={"ap_only_web": False})
+        self.assertEqual(r_no_csrf.status_code, 403)
+        self.assertFalse(r_no_csrf.json()["ok"])
+
+        r_bad_auth = self.client.post(
+            "/api/serial/security",
+            headers=self.valid_headers,
+            json={"ap_auth": "wep"},
+        )
+        self.assertEqual(r_bad_auth.status_code, 422)
+
+        r_bad_ip = self.client.post(
+            "/api/serial/security",
+            headers=self.valid_headers,
+            json={"ap_ip": "not_an_ip"},
+        )
+        self.assertEqual(r_bad_ip.status_code, 422)
+
+    def test_20_full_serial_telemetry_parsing_and_redaction(self):
+        from configure_wifi import parse_serial_telemetry, redact_output
+
+        raw_cfg = (
+            "STA Settings:\n  SSID: HomeWiFi\n  Hostname: esp32-extender-1\n"
+            "AP Settings:\n  SSID: TeamESP 32\n  IP Address: 192.168.4.1\n"
+            "  DNS Server: 1.1.1.1\n  Security: WPA2\n"
+            "Web Interface: enabled (port 80, bind: AP )\n"
+        )
+        raw_st = (
+            "Uptime: 01:05:48\nUplink AP: connected (ch 2, -31 dBm)\n"
+            "Uplink IP: 192.168.1.116\nConnected clients: 2\nFree heap: 136496 bytes\n"
+        )
+        raw_ota = "Firmware version: 2.8.1\n"
+        t = parse_serial_telemetry(raw_st, raw_cfg, raw_ota, "Watchdog: 120 seconds", "none (disabled)", "to_ap IP any 192.168.0.0/16 deny")
+        self.assertEqual(t["sta_ssid"], "HomeWiFi")
+        self.assertEqual(t["ap_ssid"], "TeamESP 32")
+        self.assertEqual(t["uplink_ip"], "192.168.1.116")
+        self.assertEqual(t["ap_auth"], "wpa2")
+        self.assertTrue(t["web_bind_ap_only"])
+        self.assertEqual(t["watchdog_s"], 120)
+        self.assertEqual(t["led_gpio"], "none")
+        self.assertTrue(t["acl_isolated"])
+        self.assertEqual(t["version"], "2.8.1")
+
+        leaked = redact_output(
+            "ap_passwd secret1\nweb_password secret2\nvpn_privkey privKEY==\nvpn_psk pskKEY==\nPrivateKey = abc\nPresharedKey = def"
+        )
+        for bad in ("secret1", "secret2", "privKEY==", "pskKEY==", "abc", "def"):
+            self.assertNotIn(bad, leaked)
+
+    def test_21_http_server_csrf_guards_and_web_ui_status(self):
+        with open(os.path.join(BASE_DIR, "firmware_src", "components", "http_server", "http_server.c"), "r", encoding="utf-8") as f:
+            hc = f.read()
+        for marker in ('"POST /config"', '"POST /setup"', '"POST /vpn"', '"/mappings"', '"/firewall"'):
+            self.assertIn(marker, hc)
+        with open(os.path.join(BASE_DIR, "firmware_src", "components", "cmd_router", "cmd_router.c"), "r", encoding="utf-8") as f:
+            cc = f.read()
+        self.assertIn('strcmp(argv[1], "status") == 0', cc)
+
 
 if __name__ == "__main__":
     unittest.main()

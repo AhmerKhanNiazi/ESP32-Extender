@@ -34,32 +34,44 @@ def erase_flash(port: str):
 
 
 def flash_firmware(port: str):
+    from ota_manager import validate_firmware_binary
+
     required = ("bootloader.bin", "partition-table.bin", "ota_data_initial.bin", "esp32_nat_router.bin")
     missing = [name for name in required if not os.path.isfile(os.path.join(FW_DIR, name))]
     if missing:
         raise RuntimeError(f"Firmware files missing in firmware/: {', '.join(missing)}")
 
-    cmd = [
-        sys.executable, "-m", "esptool",
-        "--chip", "esp32",
-        "--port", port,
-        "--baud", "460800",
-        "--before", "default-reset",
-        "--after", "hard-reset",
-        "write-flash",
-        "-z",
-        "--flash-mode", "dio",
-        "--flash-freq", "40m",
-        "--flash-size", "detect",
-        "0x1000", os.path.join(FW_DIR, "bootloader.bin"),
-        "0x8000", os.path.join(FW_DIR, "partition-table.bin"),
-        "0xf000", os.path.join(FW_DIR, "ota_data_initial.bin"),
-        "0x20000", os.path.join(FW_DIR, "esp32_nat_router.bin"),
-    ]
-    print(f"Flashing ESP32 NAT Router on {port}...")
-    res = subprocess.run(cmd)
-    if res.returncode != 0:
-        raise RuntimeError(f"esptool write-flash fail hua (exit code {res.returncode}).")
+    bin_path = os.path.join(FW_DIR, "esp32_nat_router.bin")
+    with open(bin_path, "rb") as f:
+        validate_firmware_binary(f.read())
+
+    last_rc = 1
+    for baud in ("460800", "115200"):
+        cmd = [
+            sys.executable, "-m", "esptool",
+            "--chip", "esp32",
+            "--port", port,
+            "--baud", baud,
+            "--before", "default-reset",
+            "--after", "hard-reset",
+            "write-flash",
+            "-z",
+            "--flash-mode", "dio",
+            "--flash-freq", "40m",
+            "--flash-size", "detect",
+            "0x1000", os.path.join(FW_DIR, "bootloader.bin"),
+            "0x8000", os.path.join(FW_DIR, "partition-table.bin"),
+            "0xf000", os.path.join(FW_DIR, "ota_data_initial.bin"),
+            "0x20000", bin_path,
+        ]
+        print(f"Flashing ESP32 NAT Router on {port} (baud {baud})...")
+        res = subprocess.run(cmd)
+        if res.returncode == 0:
+            return
+        last_rc = res.returncode
+        if baud == "460800":
+            print("Retrying flash at safer 115200 baud...")
+    raise RuntimeError(f"esptool write-flash fail hua (exit code {last_rc}).")
 
 
 def parse_args(argv=None):

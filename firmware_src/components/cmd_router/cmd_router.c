@@ -1027,7 +1027,7 @@ static void fmt_web_bind(uint8_t bind, char *buf)
 /* 'web_ui' command */
 static int web_ui_cmd(int argc, char **argv)
 {
-    if (argc < 2) {
+    if (argc < 2 || strcmp(argv[1], "status") == 0) {
         /* Show current status */
         char* lock = NULL;
         get_config_param_str("web_disabled", &lock);

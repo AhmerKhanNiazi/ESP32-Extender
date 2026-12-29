@@ -1801,6 +1801,30 @@ static esp_err_t status_api_handler(httpd_req_t *req)
     cJSON_AddNumberToObject(root, "clients", connect_count);
     cJSON_AddNumberToObject(root, "free_heap", (double)esp_get_free_heap_size());
     cJSON_AddStringToObject(root, "ap_ip", ap_ip_str);
+    {
+        esp_ip4_addr_t sta_addr;
+        sta_addr.addr = my_ip;
+        char sta_ip_str[20];
+        snprintf(sta_ip_str, sizeof(sta_ip_str), IPSTR, IP2STR(&sta_addr));
+        if (my_ip != 0) cJSON_AddStringToObject(root, "uplink_ip", sta_ip_str);
+        cJSON_AddStringToObject(root, "ap_ssid", ap_ssid ? ap_ssid : "");
+        cJSON_AddStringToObject(root, "hostname", hostname ? hostname : "");
+        const char *auth_name = (ap_authmode == 2) ? "wpa3" : (ap_authmode == 1) ? "wpa2" : "wpa2wpa3";
+        cJSON_AddStringToObject(root, "ap_auth", auth_name);
+        char bind_buf[24] = "";
+        if (s_web_bind & RC_BIND_AP)  strlcat(bind_buf, bind_buf[0] ? ",ap" : "ap", sizeof(bind_buf));
+        if (s_web_bind & RC_BIND_STA) strlcat(bind_buf, bind_buf[0] ? ",sta" : "sta", sizeof(bind_buf));
+        if (s_web_bind & RC_BIND_VPN) strlcat(bind_buf, bind_buf[0] ? ",vpn" : "vpn", sizeof(bind_buf));
+        cJSON_AddStringToObject(root, "web_bind", bind_buf[0] ? bind_buf : "ap");
+        cJSON_AddBoolToObject(root, "web_bind_ap_only", (s_web_bind == RC_BIND_AP));
+        cJSON_AddBoolToObject(root, "web_disabled", false);
+#if !CONFIG_ETH_UPLINK
+        if (!is_web_password_set() || is_authenticated(req)) {
+            cJSON_AddStringToObject(root, "sta_ssid", ssid ? ssid : "");
+            cJSON_AddStringToObject(root, "ap_dns", ap_dns ? ap_dns : "");
+        }
+#endif
+    }
     cJSON_AddBoolToObject(root, "ota_signed", true);
     cJSON_AddNumberToObject(root, "ota_sig_rejects", ota_get_sig_rejects());
     cJSON_AddStringToObject(root, "ota_partition", run_part ? run_part->label : "unknown");
@@ -2363,6 +2387,11 @@ static esp_err_t config_get_handler(httpd_req_t *req)
         httpd_resp_set_hdr(req, "Location", "/?auth_required=1");
         httpd_resp_send(req, NULL, 0);
         return ESP_OK;
+    }
+    if (req->method == HTTP_POST && !check_csrf(req)) {
+        sec_log_event("CSRF_BLOCK", "POST /config");
+        httpd_resp_send_err(req, HTTPD_403_FORBIDDEN, "CSRF check failed");
+        return ESP_FAIL;
     }
 
     char*  buf;
@@ -3118,6 +3147,11 @@ static esp_err_t mappings_get_handler(httpd_req_t *req)
         httpd_resp_send(req, NULL, 0);
         return ESP_OK;
     }
+    if (httpd_req_get_url_query_len(req) > 0 && !check_csrf(req)) {
+        sec_log_event("CSRF_BLOCK", "/mappings");
+        httpd_resp_send_err(req, HTTPD_403_FORBIDDEN, "CSRF check failed");
+        return ESP_FAIL;
+    }
 
     char* buf;
     size_t buf_len;
@@ -3604,6 +3638,11 @@ static esp_err_t firewall_get_handler(httpd_req_t *req)
         httpd_resp_set_hdr(req, "Location", "/?auth_required=1");
         httpd_resp_send(req, NULL, 0);
         return ESP_OK;
+    }
+    if (httpd_req_get_url_query_len(req) > 0 && !check_csrf(req)) {
+        sec_log_event("CSRF_BLOCK", "/firewall");
+        httpd_resp_send_err(req, HTTPD_403_FORBIDDEN, "CSRF check failed");
+        return ESP_FAIL;
     }
 
     char* buf;
@@ -4205,6 +4244,11 @@ static esp_err_t setup_get_handler(httpd_req_t *req)
         httpd_resp_send(req, NULL, 0);
         return ESP_OK;
     }
+    if (req->method == HTTP_POST && !check_csrf(req)) {
+        sec_log_event("CSRF_BLOCK", "POST /setup");
+        httpd_resp_send_err(req, HTTPD_403_FORBIDDEN, "CSRF check failed");
+        return ESP_FAIL;
+    }
 
     char param1[64], param2[64];
 
@@ -4362,6 +4406,11 @@ static esp_err_t vpn_get_handler(httpd_req_t *req)
         httpd_resp_set_hdr(req, "Location", "/?auth_required=1");
         httpd_resp_send(req, NULL, 0);
         return ESP_OK;
+    }
+    if (req->method == HTTP_POST && !check_csrf(req)) {
+        sec_log_event("CSRF_BLOCK", "POST /vpn");
+        httpd_resp_send_err(req, HTTPD_403_FORBIDDEN, "CSRF check failed");
+        return ESP_FAIL;
     }
 
     char* buf = NULL;
