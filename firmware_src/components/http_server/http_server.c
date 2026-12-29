@@ -2833,7 +2833,7 @@ static esp_err_t config_get_handler(httpd_req_t *req)
     const char* rc_status_color;
     const char* rc_status_text;
     const char* rc_kick_section = "";
-    char rc_kick_buf[200] = "";
+    char rc_kick_buf[320] = "";
 
     switch (rc_status.state) {
         case RC_STATE_DISABLED:
