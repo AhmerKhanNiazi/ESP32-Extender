@@ -102,6 +102,64 @@ static void cmd_arg_escape(const char *src, char *dst, size_t dst_len)
     dst[o < dst_len ? o : dst_len - 1] = '\0';
 }
 
+/* Security event ring buffer & Canary timer (defined in esp32_nat_router.c) */
+extern void sec_log_event(const char *type, const char *detail);
+extern int sec_log_get_snapshot(uint32_t *t_out, char types[][16], char details[][48], int max_out);
+extern uint32_t ota_canary_remaining_s(void);
+
+/* Read URL query string (GET) or form-urlencoded body (POST) into heap buffer.
+ * Caller must free(). Returns NULL when no params are present. */
+static char *read_req_params(httpd_req_t *req)
+{
+    if (req->method == HTTP_POST) {
+        if (req->content_len <= 0 || req->content_len > 2048) return NULL;
+        char *buf = malloc((size_t)req->content_len + 1);
+        if (!buf) return NULL;
+        int total = 0;
+        while (total < req->content_len) {
+            int r = httpd_req_recv(req, buf + total, req->content_len - total);
+            if (r <= 0) { free(buf); return NULL; }
+            total += r;
+        }
+        buf[total] = '\0';
+        return buf;
+    }
+    size_t len = httpd_req_get_url_query_len(req) + 1;
+    if (len <= 1) return NULL;
+    char *buf = malloc(len);
+    if (!buf) return NULL;
+    if (httpd_req_get_url_query_str(req, buf, len) != ESP_OK) {
+        free(buf);
+        return NULL;
+    }
+    return buf;
+}
+
+static esp_err_t render_reboot_page(httpd_req_t *req, const char *title, const char *msg)
+{
+    char safe_t[96], safe_m[192], body[768];
+    html_escape_to(safe_t, sizeof(safe_t), title);
+    html_escape_to(safe_m, sizeof(safe_m), msg);
+    snprintf(body, sizeof(body),
+        "<div style='max-width:440px;margin:32px auto;text-align:center;'>"
+        "<h1>%s</h1>"
+        "<p style='margin:16px 0;color:#94A3B8;'>%s</p>"
+        "<p style='font-size:13px;color:#CBD5E1;'>Waiting for device to reconnect...</p>"
+        "</div>"
+        "<script>setTimeout(function(){var pt=setInterval(function(){fetch('/api/status',{cache:'no-store'})"
+        ".then(function(r){if(r.ok){clearInterval(pt);location.href='/';}}).catch(function(){});},1200);},2500);</script>",
+        safe_t, safe_m);
+    httpd_resp_set_type(req, "text/html");
+    httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+    SEND_CHUNK(req, "<html><head><meta name='viewport' content='width=device-width,initial-scale=1'><meta charset='UTF-8'><title>Applying</title></head>", HTTPD_RESP_USE_STRLEN);
+    SEND_CHUNK(req, UI_SHELL_CSS, HTTPD_RESP_USE_STRLEN);
+    SEND_CHUNK(req, "<body>" UI_SHELL_BODY_START, HTTPD_RESP_USE_STRLEN);
+    SEND_CHUNK(req, body, HTTPD_RESP_USE_STRLEN);
+    SEND_CHUNK(req, UI_SHELL_BODY_END "</body></html>", HTTPD_RESP_USE_STRLEN);
+    SEND_CHUNK(req, NULL, 0);
+    return ESP_OK;
+}
+
 /* Get client IP address string from HTTP request */
 static const char *get_client_ip(httpd_req_t *req, char *buf, size_t buf_len)
 {
@@ -1017,12 +1075,16 @@ static httpd_uri_t vpn_importp = {
     .handler   = vpn_import_handler,
 };
 
-/* --- OTA Firmware Upload handler --- */
+/* --- OTA Firmware Upload handler (ECDSA P-256 Mandatory) --- */
+static int ota_get_sig_rejects(void);
+static void ota_inc_sig_rejects(void);
+static bool verify_ota_ecdsa_sig(const unsigned char digest[32], const char *sig_b64);
 
 static esp_err_t ota_upload_handler(httpd_req_t *req)
 {
     if (!check_csrf(req)) {
         { char _ip[16]; ESP_LOGW(TAG, "CSRF rejected /api/ota-upload from %s", get_client_ip(req, _ip, sizeof(_ip))); }
+        sec_log_event("CSRF_BLOCK", "/api/ota-upload");
         httpd_resp_send_err(req, HTTPD_403_FORBIDDEN, "CSRF check failed");
         return ESP_FAIL;
     }
@@ -1031,6 +1093,19 @@ static esp_err_t ota_upload_handler(httpd_req_t *req)
         { char _ip[16]; ESP_LOGW(TAG, "Unauthenticated access to /api/ota-upload from %s", get_client_ip(req, _ip, sizeof(_ip))); }
         httpd_resp_send_err(req, HTTPD_403_FORBIDDEN, "Not authenticated");
         return ESP_FAIL;
+    }
+
+    char sig_b64[192] = "";
+    size_t sig_hdr_len = httpd_req_get_hdr_value_len(req, "X-OTA-Signature");
+    if (sig_hdr_len == 0 || sig_hdr_len >= sizeof(sig_b64) ||
+        httpd_req_get_hdr_value_str(req, "X-OTA-Signature", sig_b64, sizeof(sig_b64)) != ESP_OK ||
+        sig_b64[0] == '\0') {
+        ota_inc_sig_rejects();
+        sec_log_event("OTA_TAMPER", "upload missing sig");
+        httpd_resp_set_status(req, "403 Forbidden");
+        httpd_resp_set_type(req, "application/json");
+        httpd_resp_send(req, "{\"ok\":false,\"msg\":\"ECDSA P-256 signature (X-OTA-Signature) required\"}", HTTPD_RESP_USE_STRLEN);
+        return ESP_OK;
     }
 
     const esp_partition_t *update_partition = esp_ota_get_next_update_partition(NULL);
@@ -1071,12 +1146,17 @@ static esp_err_t ota_upload_handler(httpd_req_t *req)
         return ESP_FAIL;
     }
 
+    mbedtls_sha256_context sha_ctx;
+    mbedtls_sha256_init(&sha_ctx);
+    mbedtls_sha256_starts(&sha_ctx, 0);
+
     int remaining = req->content_len;
     bool header_checked = false;
 
     while (remaining > 0) {
         int recv_len = httpd_req_recv(req, buf, MIN(remaining, 4096));
         if (recv_len <= 0) {
+            mbedtls_sha256_free(&sha_ctx);
             free(buf);
             esp_ota_abort(ota_handle);
             if (recv_len == HTTPD_SOCK_ERR_TIMEOUT) {
@@ -1088,6 +1168,7 @@ static esp_err_t ota_upload_handler(httpd_req_t *req)
         /* Validate firmware header on first chunk */
         if (!header_checked) {
             if (recv_len < (int)sizeof(esp_image_header_t)) {
+                mbedtls_sha256_free(&sha_ctx);
                 free(buf);
                 esp_ota_abort(ota_handle);
                 httpd_resp_set_type(req, "application/json");
@@ -1096,6 +1177,7 @@ static esp_err_t ota_upload_handler(httpd_req_t *req)
             }
             esp_image_header_t *hdr = (esp_image_header_t *)buf;
             if (hdr->magic != ESP_IMAGE_HEADER_MAGIC) {
+                mbedtls_sha256_free(&sha_ctx);
                 free(buf);
                 esp_ota_abort(ota_handle);
                 httpd_resp_set_type(req, "application/json");
@@ -1107,6 +1189,7 @@ static esp_err_t ota_upload_handler(httpd_req_t *req)
                 snprintf(msg, sizeof(msg),
                     "{\"ok\":false,\"msg\":\"Wrong chip type (firmware: 0x%04X, this device: 0x%04X)\"}",
                     hdr->chip_id, CONFIG_IDF_FIRMWARE_CHIP_ID);
+                mbedtls_sha256_free(&sha_ctx);
                 free(buf);
                 esp_ota_abort(ota_handle);
                 httpd_resp_set_type(req, "application/json");
@@ -1116,9 +1199,11 @@ static esp_err_t ota_upload_handler(httpd_req_t *req)
             header_checked = true;
         }
 
+        mbedtls_sha256_update(&sha_ctx, (const unsigned char *)buf, (size_t)recv_len);
         err = esp_ota_write(ota_handle, buf, recv_len);
         if (err != ESP_OK) {
             ESP_LOGE(TAG, "esp_ota_write failed: %s", esp_err_to_name(err));
+            mbedtls_sha256_free(&sha_ctx);
             free(buf);
             esp_ota_abort(ota_handle);
             httpd_resp_set_type(req, "application/json");
@@ -1129,7 +1214,21 @@ static esp_err_t ota_upload_handler(httpd_req_t *req)
         remaining -= recv_len;
     }
 
+    unsigned char digest[32];
+    mbedtls_sha256_finish(&sha_ctx, digest);
+    mbedtls_sha256_free(&sha_ctx);
     free(buf);
+
+    if (!verify_ota_ecdsa_sig(digest, sig_b64)) {
+        ESP_LOGE(TAG, "OTA upload REJECTED: ECDSA P-256 signature verification failed!");
+        esp_ota_abort(ota_handle);
+        ota_inc_sig_rejects();
+        sec_log_event("OTA_TAMPER", "upload invalid sig");
+        httpd_resp_set_status(req, "403 Forbidden");
+        httpd_resp_set_type(req, "application/json");
+        httpd_resp_send(req, "{\"ok\":false,\"msg\":\"REJECTED: Invalid ECDSA P-256 signature!\"}", HTTPD_RESP_USE_STRLEN);
+        return ESP_OK;
+    }
 
     err = esp_ota_end(ota_handle);
     if (err != ESP_OK) {
@@ -1151,9 +1250,10 @@ static esp_err_t ota_upload_handler(httpd_req_t *req)
         return ESP_OK;
     }
 
-    ESP_LOGI(TAG, "OTA update successful, rebooting in 3 seconds...");
+    sec_log_event("OTA_OK", "signed upload verified");
+    ESP_LOGI(TAG, "OTA upload ECDSA P-256 verified, rebooting in 3 seconds...");
     httpd_resp_set_type(req, "application/json");
-    httpd_resp_send(req, "{\"ok\":true,\"msg\":\"Firmware updated! Rebooting...\"}", HTTPD_RESP_USE_STRLEN);
+    httpd_resp_send(req, "{\"ok\":true,\"msg\":\"ECDSA P-256 verified! Rebooting...\"}", HTTPD_RESP_USE_STRLEN);
 
     esp_timer_start_once(restart_timer, 3000000);
     return ESP_OK;
@@ -1501,6 +1601,7 @@ static void online_ota_bg_task(void *arg)
         ESP_LOGE(TAG, "Online OTA REJECTED: ECDSA P-256 signature verification failed!");
         esp_ota_abort(ctx.ota_handle);
         ota_inc_sig_rejects();
+        sec_log_event("OTA_TAMPER", "online invalid sig");
         strlcpy(s_ota_stage, "error", sizeof(s_ota_stage));
         strlcpy(s_ota_msg, "REJECTED: Invalid ECDSA P-256 signature!", sizeof(s_ota_msg));
         s_ota_ok = false;
@@ -1520,6 +1621,7 @@ static void online_ota_bg_task(void *arg)
         return;
     }
 
+    sec_log_event("OTA_OK", "online ECDSA verified");
     strlcpy(s_ota_stage, "rebooting", sizeof(s_ota_stage));
     strlcpy(s_ota_msg, "ECDSA P-256 Verified. Rebooting...", sizeof(s_ota_msg));
     s_ota_ok = true;
@@ -1662,6 +1764,23 @@ static esp_err_t status_api_handler(httpd_req_t *req)
     cJSON_AddNumberToObject(root, "wifi_auth_fails", (double)wifi_get_auth_fails_total());
     cJSON_AddNumberToObject(root, "wifi_active_bans", (double)wifi_get_active_temp_bans());
     cJSON_AddNumberToObject(root, "wifi_total_bans", (double)wifi_get_temp_bans_total());
+    cJSON_AddNumberToObject(root, "ota_canary_rem_s", (double)ota_canary_remaining_s());
+    {
+        uint32_t ev_t[12];
+        char ev_type[12][16];
+        char ev_det[12][48];
+        int ev_n = sec_log_get_snapshot(ev_t, ev_type, ev_det, 12);
+        cJSON *arr = cJSON_AddArrayToObject(root, "sec_events");
+        if (arr) {
+            for (int i = 0; i < ev_n; i++) {
+                cJSON *item = cJSON_CreateObject();
+                cJSON_AddNumberToObject(item, "t", (double)ev_t[i]);
+                cJSON_AddStringToObject(item, "type", ev_type[i]);
+                cJSON_AddStringToObject(item, "detail", ev_det[i]);
+                cJSON_AddItemToArray(arr, item);
+            }
+        }
+    }
     char *json = cJSON_PrintUnformatted(root);
     cJSON_Delete(root);
 
@@ -1671,6 +1790,47 @@ static esp_err_t status_api_handler(httpd_req_t *req)
     free(json);
     return ESP_OK;
 }
+
+static esp_err_t ota_rollback_handler(httpd_req_t *req)
+{
+    if (!check_csrf(req)) {
+        sec_log_event("CSRF_BLOCK", "/api/ota-rollback");
+        httpd_resp_send_err(req, HTTPD_403_FORBIDDEN, "CSRF check failed");
+        return ESP_FAIL;
+    }
+    if (is_web_password_set() && !is_authenticated(req)) {
+        httpd_resp_send_err(req, HTTPD_403_FORBIDDEN, "Not authenticated");
+        return ESP_FAIL;
+    }
+    const esp_partition_t *prev = esp_ota_get_next_update_partition(NULL);
+    esp_app_desc_t prev_desc;
+    if (!prev || esp_ota_get_partition_description(prev, &prev_desc) != ESP_OK) {
+        httpd_resp_set_type(req, "application/json");
+        httpd_resp_send(req, "{\"ok\":false,\"msg\":\"No valid standby firmware slot found\"}", HTTPD_RESP_USE_STRLEN);
+        return ESP_OK;
+    }
+    if (esp_ota_set_boot_partition(prev) != ESP_OK) {
+        httpd_resp_set_type(req, "application/json");
+        httpd_resp_send(req, "{\"ok\":false,\"msg\":\"Failed to switch boot slot\"}", HTTPD_RESP_USE_STRLEN);
+        return ESP_OK;
+    }
+    char det[48];
+    snprintf(det, sizeof(det), "to %s (v%.16s)", prev->label, prev_desc.version);
+    sec_log_event("OTA_ROLLBACK", det);
+    char resp[160];
+    snprintf(resp, sizeof(resp), "{\"ok\":true,\"target\":\"%s\",\"msg\":\"Rolling back to %s (v%.16s). Rebooting...\"}",
+             prev->label, prev->label, prev_desc.version);
+    httpd_resp_set_type(req, "application/json");
+    httpd_resp_send(req, resp, HTTPD_RESP_USE_STRLEN);
+    esp_timer_start_once(restart_timer, 1500000);
+    return ESP_OK;
+}
+
+static httpd_uri_t ota_rollbackp = {
+    .uri       = "/api/ota-rollback",
+    .method    = HTTP_POST,
+    .handler   = ota_rollback_handler,
+};
 
 static httpd_uri_t status_apig = {
     .uri       = "/api/status",
@@ -1813,15 +1973,21 @@ static esp_err_t index_get_handler(httpd_req_t *req)
                     uint32_t streak = password_protection_enabled ? router_login_fail_streak() : 0;
                     ESP_LOGW(TAG, "Web UI login failed: incorrect password from %s (streak=%lu, next check in %lu ms)",
                              get_client_ip(req, ip, sizeof(ip)), (unsigned long)streak, (unsigned long)next_ms);
+                    char ev_d[48];
                     if (next_ms > 0) {
+                        snprintf(ev_d, sizeof(ev_d), "%s locked 120s", ip);
+                        sec_log_event("LOGIN_LOCK", ev_d);
                         snprintf(login_message, sizeof(login_message),
                                  "ERROR: 3 failed attempts. Account locked for %lu s.",
                                  (unsigned long)((next_ms + 999) / 1000));
                     } else if (streak > 0 && streak < 3) {
+                        snprintf(ev_d, sizeof(ev_d), "%s (%lu/3)", ip, (unsigned long)streak);
+                        sec_log_event("LOGIN_FAIL", ev_d);
                         snprintf(login_message, sizeof(login_message),
-                                 "ERROR: Incorrect password (attempt %lu/3 — %lu left before 2-min lock).",
+                                 "ERROR: Incorrect password (attempt %lu/3 - %lu left before 2-min lock).",
                                  (unsigned long)streak, (unsigned long)(3 - streak));
                     } else {
+                        sec_log_event("LOGIN_FAIL", ip);
                         strcpy(login_message, "ERROR: Incorrect password.");
                     }
                 }
@@ -2152,17 +2318,13 @@ static esp_err_t config_get_handler(httpd_req_t *req)
     char*  buf;
     size_t buf_len;
 
-    /* Read URL query string length and allocate memory for length + 1 */
-    buf_len = httpd_req_get_url_query_len(req) + 1;
-    if (buf_len > 1) {
-        buf = malloc(buf_len);
-        if (buf == NULL) {
-            ESP_LOGE(TAG, "Failed to allocate memory for query string");
-            httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Out of memory");
-            return ESP_ERR_NO_MEM;
-        }
-        if (httpd_req_get_url_query_str(req, buf, buf_len) == ESP_OK) {
-            ESP_LOGI(TAG, "Found URL query => %s", buf);
+    /* Read POST form body or URL query string (secrets stay out of URL on POST) */
+    buf = read_req_params(req);
+    buf_len = buf ? strlen(buf) + 1 : 0;
+    if (buf != NULL) {
+        {
+            ESP_LOGI(TAG, "Config params received (%s, %u bytes)",
+                     req->method == HTTP_POST ? "POST" : "GET", (unsigned)(buf_len - 1));
             char reset_param[16];
             if (httpd_query_key_value(buf, "reset", reset_param, sizeof(reset_param)) == ESP_OK) {
                 esp_timer_start_once(restart_timer, 500000);
@@ -2596,6 +2758,9 @@ static esp_err_t config_get_handler(httpd_req_t *req)
             }
         }
         free(buf);
+        if (req->method == HTTP_POST) {
+            return render_reboot_page(req, "Applying Settings", "Configuration saved. Device is rebooting...");
+        }
     }
 
 #if !CONFIG_ETH_UPLINK
@@ -2687,7 +2852,7 @@ static esp_err_t config_get_handler(httpd_req_t *req)
             rc_status_color = "#38BDF8";
             rc_status_text = rc_status.client_ip;
             snprintf(rc_kick_buf, sizeof(rc_kick_buf),
-                " <a href='/config?rc_kick=1' class='red-button' style='margin-left:8px;min-height:36px;padding:6px 12px;font-size:12.5px;' onclick='return confirm(\"Disconnect the active SSH session?\");'>Kick</a>");
+                " <a href='/config?rc_kick=1' class='red-button' style='margin-left:8px;min-height:36px;padding:6px 12px;font-size:12.5px;' onclick='var u=this.href;uiConfirm(\"Disconnect the active SSH session?\",function(){location.href=u;},\"Kick SSH Session\");return false;'>Kick</a>");
             rc_kick_section = rc_kick_buf;
             break;
         default:
@@ -2882,6 +3047,12 @@ static httpd_uri_t configp = {
     .handler   = config_get_handler,
 };
 
+static httpd_uri_t configp_post = {
+    .uri       = "/config",
+    .method    = HTTP_POST,
+    .handler   = config_get_handler,
+};
+
 /* Mappings page GET handler (DHCP Reservations + Port Forwarding) - Chunked transfer */
 static esp_err_t mappings_get_handler(httpd_req_t *req)
 {
@@ -2913,7 +3084,7 @@ static esp_err_t mappings_get_handler(httpd_req_t *req)
         }
 
         if (httpd_req_get_url_query_str(req, buf, buf_len) == ESP_OK) {
-            ESP_LOGI(TAG, "Found URL query => %s", buf);
+            ESP_LOGI(TAG, "Mappings params received (%u bytes)", (unsigned)(buf_len - 1));
 
             char param1[64];
             char param2[64];
@@ -3820,9 +3991,7 @@ static esp_err_t scan_get_handler(httpd_req_t *req)
     if (ap_count == 0) {
         if (scan_in_progress) {
             snprintf(scan_html, sizeof(scan_html),
-                "<tr><td colspan='%d' style='text-align:center; color:#94A3B8;'>"
-                "<span style='display:inline-block; animation: pulse 1s infinite;'>📡 Scanning...</span>"
-                "</td></tr>",
+                "<tr><td colspan='%d' style='text-align:center; color:#94A3B8;'>Scanning nearby networks...</td></tr>",
                 can_connect ? 5 : 4);
         } else {
             snprintf(scan_html, sizeof(scan_html),
@@ -3916,24 +4085,47 @@ static esp_err_t scan_get_handler(httpd_req_t *req)
         }
     }
 
+    /* Recommend least-congested non-overlapping 2.4 GHz channel (1, 6, or 11) */
+    int best_ch = 1;
+    {
+        const int cands[3] = {1, 6, 11};
+        long best_score = 0x7FFFFFFF;
+        for (int ci = 0; ci < 3; ci++) {
+            long score = 0;
+            for (int i = 0; i < ap_count && ap_list; i++) {
+                int ch = ap_list[i].primary;
+                if (ch >= 1 && ch <= 14) {
+                    int dist = abs(ch - cands[ci]);
+                    if (dist < 5) {
+                        int strength = 100 + ap_list[i].rssi;
+                        if (strength < 5) strength = 5;
+                        score += (long)strength * (5 - dist);
+                    }
+                }
+            }
+            if (score < best_score) {
+                best_score = score;
+                best_ch = cands[ci];
+            }
+        }
+    }
+
     if (ap_list != NULL) {
         free(ap_list);
     }
 
     /* Build the page in chunks so UI_SHELL_CSS (which contains '%') is never passed to snprintf */
-    char head_buf[320];
-    snprintf(head_buf, sizeof(head_buf), SCAN_HEAD, refresh_time);
-    int body_len = strlen(SCAN_BODY) + strlen(header_extra) + strlen(scan_html) + 128;
+    int body_len = strlen(SCAN_BODY) + strlen(header_extra) + strlen(scan_html) + 160;
     char* body_buf = malloc(body_len);
     if (body_buf == NULL) {
         ESP_LOGE(TAG, "Failed to allocate memory for scan page");
         httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Out of memory");
         return ESP_ERR_NO_MEM;
     }
-    snprintf(body_buf, body_len, SCAN_BODY, ap_count, header_extra, scan_html);
+    snprintf(body_buf, body_len, SCAN_BODY, ap_count, best_ch, header_extra, scan_html, refresh_time);
 
     httpd_resp_set_type(req, "text/html");
-    httpd_resp_send_chunk(req, head_buf, HTTPD_RESP_USE_STRLEN);
+    httpd_resp_send_chunk(req, SCAN_HEAD, HTTPD_RESP_USE_STRLEN);
     httpd_resp_send_chunk(req, UI_SHELL_CSS, HTTPD_RESP_USE_STRLEN);
     httpd_resp_send_chunk(req, SCAN_STYLE, HTTPD_RESP_USE_STRLEN);
     httpd_resp_send_chunk(req, body_buf, HTTPD_RESP_USE_STRLEN);
@@ -3966,11 +4158,12 @@ static esp_err_t setup_get_handler(httpd_req_t *req)
 
     char param1[64], param2[64];
 
-    /* Handle form submission */
-    size_t buf_len = httpd_req_get_url_query_len(req) + 1;
-    if (buf_len > 1) {
-        char *buf = malloc(buf_len);
-        if (buf != NULL && httpd_req_get_url_query_str(req, buf, buf_len) == ESP_OK) {
+    /* Handle form submission (POST body or GET query) */
+    size_t buf_len = 0;
+    char *setup_buf = read_req_params(req);
+    if (setup_buf != NULL) {
+        char *buf = setup_buf;
+        {
 
             /* Handle AP settings */
             if (httpd_query_key_value(buf, "ap_ssid", param1, sizeof(param1)) == ESP_OK) {
@@ -4043,7 +4236,10 @@ static esp_err_t setup_get_handler(httpd_req_t *req)
             }
 #endif
         }
-        free(buf);
+        free(setup_buf);
+        if (req->method == HTTP_POST) {
+            return render_reboot_page(req, "Applying Setup", "Hotspot and uplink settings saved. Device is rebooting...");
+        }
     }
 
 #if !CONFIG_ETH_UPLINK
@@ -4095,6 +4291,12 @@ static httpd_uri_t setupp = {
     .method    = HTTP_GET,
     .handler   = setup_get_handler,
 };
+
+static httpd_uri_t setupp_post = {
+    .uri       = "/setup",
+    .method    = HTTP_POST,
+    .handler   = setup_get_handler,
+};
 #endif /* !CONFIG_ETH_UPLINK */
 
 /* VPN page GET handler */
@@ -4113,14 +4315,12 @@ static esp_err_t vpn_get_handler(httpd_req_t *req)
     }
 
     char* buf = NULL;
-    size_t buf_len;
 
-    /* Read URL query string */
-    buf_len = httpd_req_get_url_query_len(req) + 1;
-    if (buf_len > 1) {
-        buf = malloc(buf_len);
-        if (buf != NULL && httpd_req_get_url_query_str(req, buf, buf_len) == ESP_OK) {
-            ESP_LOGI(TAG, "VPN query => %s", buf);
+    /* Read POST body or URL query string (do NOT log raw VPN keys/secrets) */
+    buf = read_req_params(req);
+    if (buf != NULL) {
+        {
+            ESP_LOGI(TAG, "VPN params received (%s)", req->method == HTTP_POST ? "POST" : "GET");
 
             char param[128];
             bool has_config = false;
@@ -4188,9 +4388,10 @@ static esp_err_t vpn_get_handler(httpd_req_t *req)
                 }
             }
 
-            /* If config was submitted, let the JS handle the "rebooting" message */
-            if (has_config) {
-                /* Fall through to render the page (JS will detect query params and show reboot msg) */
+            /* If config was submitted via POST, render clean reboot page (zero keys in URL) */
+            if (has_config && req->method == HTTP_POST) {
+                free(buf);
+                return render_reboot_page(req, "Applying VPN", "WireGuard VPN configuration saved. Device is rebooting...");
             }
         }
         if (buf) free(buf);
@@ -4337,6 +4538,12 @@ static httpd_uri_t vpnp = {
     .handler   = vpn_get_handler,
 };
 
+static httpd_uri_t vpnp_post = {
+    .uri       = "/vpn",
+    .method    = HTTP_POST,
+    .handler   = vpn_get_handler,
+};
+
 static esp_err_t captive_redirect_handler(httpd_req_t *req, httpd_err_code_t err);
 
 httpd_handle_t start_webserver(uint16_t port)
@@ -4345,7 +4552,7 @@ httpd_handle_t start_webserver(uint16_t port)
     httpd_config_t config = HTTPD_DEFAULT_CONFIG();
     config.server_port = port;
     config.stack_size = 16384;  // Large stack needed for mappings page with 3x 2KB HTML buffers
-    config.max_uri_handlers = 18;
+    config.max_uri_handlers = 24;
     config.max_uri_len = 1024;
     config.open_fn = http_open_fn;
     /* Fail a stalled send/recv fast (default 5s) so an abandoned connection
@@ -4380,20 +4587,24 @@ httpd_handle_t start_webserver(uint16_t port)
         httpd_register_uri_handler(server, &indexp);
         httpd_register_uri_handler(server, &indexp_post);
         httpd_register_uri_handler(server, &configp);
+        httpd_register_uri_handler(server, &configp_post);
         httpd_register_uri_handler(server, &mappingsp);
         httpd_register_uri_handler(server, &firewallp);
 #if !CONFIG_ETH_UPLINK
         httpd_register_uri_handler(server, &scanp);
 #endif
         httpd_register_uri_handler(server, &vpnp);
+        httpd_register_uri_handler(server, &vpnp_post);
 #if !CONFIG_ETH_UPLINK
         httpd_register_uri_handler(server, &setupp);
+        httpd_register_uri_handler(server, &setupp_post);
 #endif
         httpd_register_uri_handler(server, &favicon_uri);
         httpd_register_uri_handler(server, &config_exportp);
         httpd_register_uri_handler(server, &config_importp);
         httpd_register_uri_handler(server, &vpn_importp);
         httpd_register_uri_handler(server, &ota_uploadp);
+        httpd_register_uri_handler(server, &ota_rollbackp);
         httpd_register_uri_handler(server, &ota_online_checkg);
         httpd_register_uri_handler(server, &ota_online_updatep);
         httpd_register_uri_handler(server, &ota_online_statusg);

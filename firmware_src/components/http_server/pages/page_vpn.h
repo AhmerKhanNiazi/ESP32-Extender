@@ -42,7 +42,7 @@ else{m.style.color='#F87171';m.textContent=d.msg||'Import failed';}\
 /* VPN form - static wrapper (no format strings) */
 #define VPN_CHUNK_FORM_OPEN "\
 <h2>Configuration</h2>\
-<form action='/vpn' method='GET'>\
+<form action='/vpn' method='POST'>\
 <table>"
 
 #define VPN_CHUNK_FORM_CLOSE "\

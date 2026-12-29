@@ -41,7 +41,7 @@ setTimeout(function(){ var pt=setInterval(function(){ fetch('/api/status',{cache
 #endif
 #define CONFIG_CHUNK_AP "\
 <h2>Access Point Settings</h2>\
-<form action='' method='GET'>\
+<form action='/config' method='POST'>\
 <table>\
 <tr><td>SSID</td><td><input type='text' name='ap_ssid' value='%s' placeholder='Network name'/></td></tr>\
 <tr><td>Password</td><td><input type='password' id='ap_pw' name='ap_password' placeholder='unchanged' oninput=\"document.getElementById('ap_op').checked=false;\"/></td></tr>\
@@ -78,7 +78,7 @@ setTimeout(function(){ var pt=setInterval(function(){ fetch('/api/status',{cache
    sta_mac */
 #define CONFIG_CHUNK_STA "\
 <h2>Station Settings (Uplink)</h2>\
-<form action='' method='GET'>\
+<form action='/config' method='POST'>\
 <table>\
 <tr><td>SSID</td><td><input type='text' name='ssid' value='%s' placeholder='Uplink network'/></td></tr>\
 <tr><td>Password</td><td><input type='password' id='sta_pw' name='password' placeholder='unchanged' oninput=\"document.getElementById('sta_op').checked=false;\"/></td></tr>\
@@ -210,13 +210,21 @@ setTimeout(function(){ var pt=setInterval(function(){ fetch('/api/status',{cache
 <input type='file' id='otaFile' accept='.bin' style='position:absolute;width:1px;height:1px;opacity:0;'/>\
 <span id='otaFileName'>Choose .bin file...</span>\
 </label><br/>\
-<button type='button' onclick='uploadOTA()' class='ok-button'>Upload Firmware</button>\
+<label class='file-btn'>\
+<input type='file' id='otaSigFile' accept='.sig,.txt' style='position:absolute;width:1px;height:1px;opacity:0;'/>\
+<span id='otaSigName'>Choose .sig file (required)...</span>\
+</label><br/>\
+<button type='button' onclick='uploadOTA()' class='ok-button'>Verify &amp; Upload Firmware</button>\
 <div id='otaProgress' style='margin-top:0.5rem;'>\
 <div id='otaBar' style='display:none;height:6px;background:rgba(255,255,255,0.10);border-radius:3px;overflow:hidden;'>\
 <div id='otaBarFill' style='height:100%;width:0;background:#3B82F6;transition:width 0.3s;'></div>\
 </div>\
 </div>\
 <div id='otaStatus' style='margin-top:0.5rem;font-size:0.9rem;'></div>\
+</td></tr>\
+<tr><td>Rollback</td><td>\
+<button type='button' class='red-button' onclick='confirmRollback()'>Roll Back Previous Slot</button>\
+<div id='rbStatus' style='margin-top:0.5rem;font-size:0.85rem;color:#94A3B8;'>Switches back to the standby OTA partition if valid.</div>\
 </td></tr>\
 </table>\
 <h3 style='font-size:1rem;color:#aaa;margin:1.5rem 0 0.5rem;'>Config Backup / Restore</h3>\
@@ -237,9 +245,9 @@ setTimeout(function(){ var pt=setInterval(function(){ fetch('/api/status',{cache
 </td></tr>\
 </table>\
 <h3 style='font-size:1rem;color:#aaa;margin:1.5rem 0 0.5rem;'>Reboot</h3>\
-<form action='' method='GET'>\
+<form action='/config' method='GET' id='rebootForm'>\
 <table>\
-<tr><td>Device</td><td><input type='submit' name='reset' value='Reboot Now' class='red-button' onclick='return confirm(\"Reboot the ESP32 now? Connected clients will briefly disconnect.\");'/></td></tr>\
+<tr><td>Device</td><td><input type='hidden' name='reset' value='1'/><button type='button' class='red-button' onclick='uiConfirm(\"Reboot the ESP32 now? Connected clients will briefly disconnect.\",function(){document.getElementById(\"rebootForm\").submit();},\"Reboot Device\");'>Reboot Now</button></td></tr>\
 </table>\
 </form>\
 </div>\
@@ -252,23 +260,23 @@ setTimeout(function(){ var pt=setInterval(function(){ fetch('/api/status',{cache
 <script>\
 function setSt(id,col,msg){var el=document.getElementById(id);if(!el)return;el.style.color=col;el.textContent=msg;}\
 document.getElementById('otaFile').addEventListener('change',function(){document.getElementById('otaFileName').textContent=this.files[0]?this.files[0].name:'Choose .bin file...';});\
-function uploadOTA(){\
-var f=document.getElementById('otaFile').files[0];\
-if(!f){setSt('otaStatus','#94A3B8','Select a firmware file first.');return;}\
-if(!f.name.endsWith('.bin')){setSt('otaStatus','#F87171','Please select a .bin file');return;}\
-setSt('otaStatus','#94A3B8','Uploading...');\
+document.getElementById('otaSigFile').addEventListener('change',function(){document.getElementById('otaSigName').textContent=this.files[0]?this.files[0].name:'Choose .sig file (required)...';});\
+function abToB64(buf){var b=new Uint8Array(buf),s='';for(var i=0;i<b.length;i++)s+=String.fromCharCode(b[i]);return btoa(s);}\
+function sendOtaBin(f,sigB64){\
+setSt('otaStatus','#94A3B8','Uploading & verifying ECDSA P-256...');\
 document.getElementById('otaBar').style.display='block';\
 var xhr=new XMLHttpRequest();\
 xhr.open('POST','/api/ota-upload',true);\
+xhr.setRequestHeader('X-OTA-Signature',sigB64);\
 xhr.upload.onprogress=function(e){if(e.lengthComputable){var pct=Math.round(e.loaded/e.total*100);document.getElementById('otaBarFill').style.width=pct+'%';setSt('otaStatus','#CBD5E1','Uploading... '+pct+'%');}};\
 xhr.onload=function(){\
-if(xhr.status===403){document.getElementById('otaBar').style.display='none';setSt('otaStatus','#F87171','Session expired — sign in again at /');return;}\
+if(xhr.status===403){document.getElementById('otaBar').style.display='none';try{var ej=JSON.parse(xhr.responseText);setSt('otaStatus','#F87171',ej.msg||'Rejected (signature/auth)');return;}catch(e){setSt('otaStatus','#F87171','Session expired or signature rejected');return;}}\
 try{var d=JSON.parse(xhr.responseText);\
 if(d.ok){\
 document.getElementById('mainContent').style.display='none';\
 document.getElementById('rebootScreen').style.display='block';\
 document.getElementById('rebootTitle').textContent='Firmware Updated';\
-document.getElementById('rebootMsg').textContent='The device is rebooting with new firmware.';\
+document.getElementById('rebootMsg').textContent='ECDSA P-256 verified. Rebooting...';\
 var c=18;var el=document.getElementById('countdown');\
 var t=setInterval(function(){c--;if(c>0){el.textContent=c;}else{el.textContent='...';fetch('/api/status',{cache:'no-store'}).then(function(r){if(r.ok){clearInterval(t);window.location.href='/';}}).catch(function(){});}},1000);\
 }else{\
@@ -278,6 +286,25 @@ setSt('otaStatus','#F87171',d.msg||'Upload failed');\
 };\
 xhr.onerror=function(){setSt('otaStatus','#F87171','Connection error');};\
 xhr.send(f);\
+}\
+function uploadOTA(){\
+var f=document.getElementById('otaFile').files[0];\
+var sf=document.getElementById('otaSigFile').files[0];\
+if(!f){setSt('otaStatus','#94A3B8','Select a .bin firmware file first.');return;}\
+if(!f.name.endsWith('.bin')){setSt('otaStatus','#F87171','Please select a .bin file');return;}\
+if(!sf){setSt('otaStatus','#F87171','Select the matching .sig signature file (ECDSA P-256 required).');return;}\
+var r=new FileReader();\
+if(sf.name.endsWith('.txt')){r.onload=function(){var m=(r.result||'').match(/^Signature:\\s*(.+)$/mi);if(!m){setSt('otaStatus','#F87171','No Signature: line found in file.');return;}sendOtaBin(f,m[1].trim());};r.readAsText(sf);}\
+else{r.onload=function(){sendOtaBin(f,abToB64(r.result));};r.readAsArrayBuffer(sf);}\
+}\
+function confirmRollback(){\
+uiConfirm('Switch boot slot to the previous standby firmware and reboot now?',function(){\
+setSt('rbStatus','#94A3B8','Requesting rollback...');\
+fetch('/api/ota-rollback',{method:'POST'}).then(function(r){return r.json();}).then(function(d){\
+if(d.ok){document.getElementById('mainContent').style.display='none';document.getElementById('rebootScreen').style.display='block';document.getElementById('rebootTitle').textContent='Rolling Back';document.getElementById('rebootMsg').textContent=d.msg||'Rebooting to previous slot...';var c=10,el=document.getElementById('countdown'),t=setInterval(function(){c--;if(c>0){el.textContent=c;}else{el.textContent='...';fetch('/api/status',{cache:'no-store'}).then(function(r){if(r.ok){clearInterval(t);location.href='/';}}).catch(function(){});}},1000);}\
+else{setSt('rbStatus','#F87171',d.msg||'Rollback unavailable');}\
+}).catch(function(){setSt('rbStatus','#F87171','Rollback request failed');});\
+},'Confirm Rollback');\
 }\
 function checkOnlineOTA(){\
 var inf=document.getElementById('onlineOtaInfo');\
@@ -390,15 +417,15 @@ r.readAsText(f);\
 #define CONFIG_CHUNK_DANGER_COMMON_TAIL "\
 <label style='color:#FAFAFA;'><input type='checkbox' name='web_bind_vpn' value='1' %s> VPN</label>\
 </td></tr>\
-<tr><td></td><td><input type='submit' value='Save' class='red-button' onclick='return confirm(\"Restricting access may lock you out. Continue?\");'/></td></tr>\
+<tr><td></td><td><button type='button' class='red-button' onclick='var f=this.form;uiConfirm(\"Restricting access may lock you out. Continue?\",function(){f.submit();},\"Web UI Access\");'>Save</button></td></tr>\
 </table>\
 </form>\
 <h3 style='font-size:13px;color:#FBBF24;margin:20px 0 6px;'>Disable Web Interface</h3>\
 <p style='margin-bottom:12px;color:#CBD5E1;font-size:12.5px;'>Disables the web interface completely. Re-enable via console: <code>web_ui enable</code>.</p>\
-<form action='' method='GET'>\
+<form action='/config' method='GET' id='disForm'>\
 <table>\
 <tr><td style='color:#F87171;font-weight:600;'>Disable</td>\
-<td><input type='submit' name='disable_interface' value='Disable' class='red-button' onclick='return confirm(\"Are you sure? The web interface will be disabled and can only be re-enabled via the console.\");'/></td></tr>\
+<td><input type='hidden' name='disable_interface' value='Disable'/><button type='button' class='red-button' onclick='uiConfirm(\"Disable the web interface? Re-enable only via USB serial console.\",function(){document.getElementById(\"disForm\").submit();},\"Disable Web UI\");'>Disable</button></td></tr>\
 </table>\
 </form>\
 </div>\

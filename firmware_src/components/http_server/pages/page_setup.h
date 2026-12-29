@@ -24,7 +24,7 @@ setTimeout(function(){ var pt=setInterval(function(){ fetch('/api/status',{cache
 
 /* Setup form - uses: safe_ap_ssid, safe_ssid, sta_open checked */
 #define SETUP_CHUNK_FORM "\
-<form action='/setup' method='GET'>\
+<form action='/setup' method='POST'>\
 <h2>Access Point</h2>\
 <table>\
 <tr><td>SSID</td><td><input type='text' name='ap_ssid' value='%s' placeholder='Hotspot name'/></td></tr>\

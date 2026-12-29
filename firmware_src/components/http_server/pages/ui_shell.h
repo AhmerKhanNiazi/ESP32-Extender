@@ -77,6 +77,16 @@ details.acc[open] summary{margin-bottom:12px;padding-bottom:8px;border-bottom:1p
 .help-q{width:20px;height:20px;min-height:20px;padding:0;border-radius:999px;background:#18181B;border:1px solid rgba(255,255,255,0.22);color:#CBD5E1;font-size:11px;font-weight:600;}\
 .help-tip{display:none;position:absolute;left:0;top:26px;width:240px;max-width:72vw;padding:10px 12px;background:#111114;border:1px solid rgba(255,255,255,0.18);border-radius:8px;color:#E2E8F0;font-size:12px;line-height:1.45;z-index:35;text-align:left;}\
 .help-pop:hover .help-tip,.help-pop.open .help-tip{display:block;}\
+.pw-wrap{position:relative;display:flex;align-items:center;width:100%;}\
+.pw-wrap input{padding-right:52px;}\
+.pw-eye{position:absolute;right:6px;min-height:28px;height:28px;padding:0 8px;border-radius:6px;background:#18181B;border:1px solid rgba(255,255,255,0.14);color:#CBD5E1;font-size:11.5px;font-weight:600;cursor:pointer;}\
+.pw-eye:hover{background:#27272A;color:#FAFAFA;}\
+.cm-bg{display:none;position:fixed;inset:0;background:rgba(0,0,0,0.72);z-index:1200;align-items:center;justify-content:center;padding:16px;}\
+.cm-bg.open{display:flex;}\
+.cm-box{background:#111114;border:1px solid rgba(255,255,255,0.16);border-radius:16px;padding:24px;max-width:400px;width:100%;}\
+.cm-box h3{margin:0 0 8px 0;color:#FAFAFA;font-size:16px;}\
+.cm-box p{color:#CBD5E1;font-size:13.5px;margin:0 0 20px 0;line-height:1.5;}\
+.cm-act{display:flex;justify-content:flex-end;gap:10px;}\
 @media (max-width:768px){\
 .app{grid-template-columns:minmax(0,1fr);}\
 .mobile-bar{display:flex;}\
@@ -125,11 +135,20 @@ td:first-child{width:38%;font-size:12.5px;text-align:left;padding-right:8px;}\
 </main>\
 </div>\
 </div>\
+<div class='cm-bg' id='cmBg' role='dialog' aria-modal='true' aria-labelledby='cmT'>\
+<div class='cm-box'><h3 id='cmT'>Confirm Action</h3><p id='cmP'></p>\
+<div class='cm-act'><button type='button' class='btn-secondary' id='cmNo'>Cancel</button><button type='button' class='red-button' id='cmOk'>Confirm</button></div></div></div>\
 <script>\
 (function(){\
 var p=location.pathname,mt=document.getElementById('mobTitle');\
 document.querySelectorAll('.sb-link').forEach(function(a){if(a.getAttribute('href')===p){a.classList.add('active');if(mt&&p!=='/')mt.textContent=a.textContent;}});\
 var sb=document.getElementById('sbDrawer'),bg=document.getElementById('drawerBg'),mb=document.getElementById('menuBtn');\
+var cm=document.getElementById('cmBg'),cmP=document.getElementById('cmP'),cmOk=document.getElementById('cmOk'),cmNo=document.getElementById('cmNo'),cmFn=null,cmPrev=null;\
+function closeCm(){if(cm)cm.classList.remove('open');cmFn=null;if(cmPrev)cmPrev.focus();}\
+window.uiConfirm=function(msg,fn,title){if(!cm){if(fn)fn();return;}cmPrev=document.activeElement;document.getElementById('cmT').textContent=title||'Confirm Action';cmP.textContent=msg;cmFn=fn;cm.classList.add('open');cmNo.focus();};\
+if(cmNo)cmNo.onclick=closeCm;\
+if(cmOk)cmOk.onclick=function(){var f=cmFn;closeCm();if(f)f();};\
+document.querySelectorAll('input[type=password]').forEach(function(inp){if(inp.parentElement&&inp.parentElement.classList.contains('pw-wrap'))return;var w=document.createElement('span');w.className='pw-wrap';inp.parentNode.insertBefore(w,inp);w.appendChild(inp);var b=document.createElement('button');b.type='button';b.className='pw-eye';b.setAttribute('aria-label','Show password');b.textContent='Show';b.onclick=function(){var s=inp.type==='password';inp.type=s?'text':'password';b.textContent=s?'Hide':'Show';};w.appendChild(b);});\
 function isOpen(){return sb&&sb.classList.contains('open');}\
 function closeD(){if(!isOpen())return;sb.classList.remove('open');bg.classList.remove('open');if(mb){mb.setAttribute('aria-expanded','false');mb.focus();}}\
 function openD(){if(!sb)return;sb.classList.add('open');bg.classList.add('open');if(mb)mb.setAttribute('aria-expanded','true');var fl=sb.querySelector('.sb-link');if(fl)fl.focus();}\
@@ -138,7 +157,8 @@ if(bg)bg.onclick=closeD;\
 document.querySelectorAll('.help-q').forEach(function(q){q.setAttribute('aria-expanded','false');q.onclick=function(e){e.stopPropagation();var w=q.parentElement,o=w.classList.contains('open');document.querySelectorAll('.help-pop.open').forEach(function(x){x.classList.remove('open');var b=x.querySelector('.help-q');if(b)b.setAttribute('aria-expanded','false');});if(!o){w.classList.add('open');q.setAttribute('aria-expanded','true');}};});\
 document.addEventListener('click',function(){document.querySelectorAll('.help-pop.open').forEach(function(x){x.classList.remove('open');var b=x.querySelector('.help-q');if(b)b.setAttribute('aria-expanded','false');});});\
 document.addEventListener('keydown',function(e){\
-if(e.key==='Escape'){closeD();document.querySelectorAll('.help-pop.open').forEach(function(x){x.classList.remove('open');});}\
+if(e.key==='Escape'){closeCm();closeD();document.querySelectorAll('.help-pop.open').forEach(function(x){x.classList.remove('open');});}\
+if(e.key==='Tab'&&cm&&cm.classList.contains('open')){if(e.shiftKey&&document.activeElement===cmNo){e.preventDefault();cmOk.focus();}else if(!e.shiftKey&&document.activeElement===cmOk){e.preventDefault();cmNo.focus();}return;}\
 if(e.key==='Tab'&&isOpen()){var links=sb.querySelectorAll('a');if(links.length){var f=links[0],l=links[links.length-1];if(e.shiftKey&&document.activeElement===f){e.preventDefault();l.focus();}else if(!e.shiftKey&&document.activeElement===l){e.preventDefault();f.focus();}}}\
 });\
 if(window.matchMedia('(prefers-reduced-motion:reduce)').matches)return;\

@@ -214,6 +214,70 @@ class TestSecurityAudit(unittest.TestCase):
         with self.assertRaises(ValueError):
             verify_ota_ecdsa_signature(bytes(tampered), sig_b64)
 
+    def test_13_tamper_self_test_endpoint_and_csrf(self):
+        r_no_csrf = self.client.post("/api/ota/tamper-test")
+        self.assertEqual(r_no_csrf.status_code, 403)
+        self.assertFalse(r_no_csrf.json()["ok"])
+
+        from ota_manager import BIN_PATH
+        if not os.path.isfile(BIN_PATH):
+            self.skipTest("Local firmware binary not present")
+        r = self.client.post("/api/ota/tamper-test", headers=self.valid_headers)
+        self.assertEqual(r.status_code, 200)
+        body = r.json()
+        self.assertTrue(body["ok"])
+        self.assertTrue(body["original_verified"])
+        self.assertTrue(body["sha256_mismatch"])
+        self.assertTrue(body["ecdsa_rejected"])
+
+    def test_14_firmware_ota_upload_enforces_ecdsa_and_post_forms(self):
+        http_c = os.path.join(BASE_DIR, "firmware_src", "components", "http_server", "http_server.c")
+        with open(http_c, "r", encoding="utf-8") as f:
+            src = f.read()
+        self.assertIn('httpd_req_get_hdr_value_str(req, "X-OTA-Signature"', src)
+        self.assertIn("mbedtls_sha256_update(&sha_ctx", src)
+        self.assertIn("verify_ota_ecdsa_sig(digest, sig_b64)", src)
+        self.assertIn('"/api/ota-rollback"', src)
+        self.assertIn("sec_log_event(", src)
+        self.assertIn("ota_canary_remaining_s()", src)
+        self.assertIn("config.max_uri_handlers = 24;", src)
+        self.assertNotIn('ESP_LOGI(TAG, "VPN query => %s", buf);', src)
+        self.assertNotIn('ESP_LOGI(TAG, "Found URL query => %s", buf);', src)
+
+        for hdr in ("page_config.h", "page_setup.h", "page_vpn.h"):
+            with open(os.path.join(BASE_DIR, "firmware_src", "components", "http_server", "pages", hdr), "r", encoding="utf-8") as f:
+                txt = f.read()
+            self.assertIn("method='POST'", txt, f"{hdr} should submit credentials via POST")
+
+    def test_15_push_ota_attaches_ecdsa_signature_header(self):
+        from unittest.mock import MagicMock, patch
+        import ota_manager
+
+        if not os.path.isfile(ota_manager.BIN_PATH):
+            self.skipTest("Local firmware binary not present")
+
+        captured = {}
+        mock_resp = MagicMock()
+        mock_resp.status_code = 200
+        mock_resp.json.return_value = {"ok": True, "msg": "OK"}
+
+        def fake_post(url, **kwargs):
+            captured["url"] = url
+            captured["headers"] = kwargs.get("headers", {})
+            return mock_resp
+
+        mock_client = MagicMock()
+        mock_client.__enter__.return_value = mock_client
+        mock_client.__exit__.return_value = False
+        mock_client.post.side_effect = fake_post
+
+        with patch("ota_manager.httpx.Client", return_value=mock_client):
+            res = ota_manager.push_ota_over_wifi("192.168.4.1")
+        self.assertTrue(res["ok"])
+        self.assertTrue(res["ecdsa_signed"])
+        self.assertIn("X-OTA-Signature", captured["headers"])
+        self.assertTrue(len(captured["headers"]["X-OTA-Signature"]) > 20)
+
 
 if __name__ == "__main__":
     unittest.main()

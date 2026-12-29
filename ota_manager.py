@@ -337,6 +337,59 @@ def probe_esp32_web(host: str) -> dict:
         return {"reachable": False, "status_code": None, "host": clean, "telemetry": None}
 
 
+def _resolve_local_ota_signature(bin_path: str | None = None) -> str:
+    path = bin_path or BIN_PATH
+    if os.path.isfile(INFO_PATH) and path == BIN_PATH:
+        with open(INFO_PATH, "r", encoding="utf-8", errors="replace") as f:
+            sig = parse_build_info(f.read()).get("signature", "")
+            if sig:
+                return sig
+    sig_file = path + ".sig"
+    if os.path.isfile(sig_file):
+        with open(sig_file, "rb") as f:
+            return base64.b64encode(f.read()).decode("ascii")
+    return ""
+
+
+def run_local_tamper_self_test(bin_path: str | None = None) -> dict:
+    path = bin_path or BIN_PATH
+    if not os.path.isfile(path):
+        raise RuntimeError("Local firmware file firmware/esp32_nat_router.bin not found.")
+    sig_b64 = _resolve_local_ota_signature(path)
+    if not sig_b64:
+        raise RuntimeError("No ECDSA P-256 signature found in build_info.txt or .sig file.")
+    with open(path, "rb") as f:
+        data = f.read()
+    orig_sha = hashlib.sha256(data).hexdigest().lower()
+    orig_ok = verify_ota_ecdsa_signature(data, sig_b64)
+
+    tampered = bytearray(data)
+    flip_offset = min(64, len(tampered) - 1)
+    tampered[flip_offset] ^= 0x01
+    tampered_bytes = bytes(tampered)
+    tampered_sha = hashlib.sha256(tampered_bytes).hexdigest().lower()
+
+    ecdsa_rejected = False
+    reject_reason = ""
+    try:
+        verify_ota_ecdsa_signature(tampered_bytes, sig_b64)
+    except ValueError as exc:
+        ecdsa_rejected = True
+        reject_reason = str(exc)
+
+    return {
+        "ok": True,
+        "original_verified": orig_ok,
+        "original_sha256": orig_sha,
+        "flip_offset": flip_offset,
+        "tampered_sha256": tampered_sha,
+        "sha256_mismatch": orig_sha != tampered_sha,
+        "ecdsa_rejected": ecdsa_rejected,
+        "reject_reason": reject_reason or "Unexpectedly accepted",
+        "size_bytes": len(data),
+    }
+
+
 def push_ota_over_wifi(host: str, router_password: str = "", bin_path: str | None = None) -> dict:
     clean = validate_host(host)
     path = bin_path or BIN_PATH
@@ -345,6 +398,7 @@ def push_ota_over_wifi(host: str, router_password: str = "", bin_path: str | Non
     with open(path, "rb") as f:
         data = f.read()
     meta = validate_firmware_binary(data)
+    sig_b64 = _resolve_local_ota_signature(path)
 
     base_url = f"http://{clean}"
     headers = {
@@ -370,6 +424,8 @@ def push_ota_over_wifi(host: str, router_password: str = "", bin_path: str | Non
 
             upload_headers = dict(headers)
             upload_headers["Content-Type"] = "application/octet-stream"
+            if sig_b64:
+                upload_headers["X-OTA-Signature"] = sig_b64
             resp = client.post(
                 f"{base_url}/api/ota-upload",
                 content=data,
@@ -401,4 +457,5 @@ def push_ota_over_wifi(host: str, router_password: str = "", bin_path: str | Non
         "host": clean,
         "sha256": meta["sha256"],
         "size_bytes": meta["size_bytes"],
+        "ecdsa_signed": bool(sig_b64),
     }

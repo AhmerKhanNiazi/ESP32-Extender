@@ -31,6 +31,7 @@ from ota_manager import (
     get_local_firmware_info,
     probe_esp32_web,
     push_ota_over_wifi,
+    run_local_tamper_self_test,
 )
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -370,3 +371,8 @@ def api_esp_probe(host: str = Query(default="192.168.4.1")):
 @app.post("/api/ota/push")
 def api_ota_push(req: OtaPushRequest):
     return push_ota_over_wifi(host=req.host, router_password=req.router_password)
+
+
+@app.post("/api/ota/tamper-test")
+def api_ota_tamper_test():
+    return run_local_tamper_self_test()

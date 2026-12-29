@@ -528,12 +528,58 @@ void wifi_record_ap_auth_reason(const uint8_t mac[6], uint8_t reason)
     portEXIT_CRITICAL(&s_wifi_strike_lock);
 
     if (newly_banned) {
+        char det[48];
+        snprintf(det, sizeof(det), "%02X:%02X..%02X 120s (r=%u)", mac[0], mac[1], mac[5], reason);
+        sec_log_event("WIFI_BAN", det);
         ESP_LOGW(TAG, "Wi-Fi brute-force: MAC %02X:%02X:%02X:%02X:%02X:%02X BANNED for 120s (reason=%u)",
                  mac[0], mac[1], mac[2], mac[3], mac[4], mac[5], reason);
     } else {
+        char det[48];
+        snprintf(det, sizeof(det), "%02X:%02X..%02X (%u/%d r=%u)", mac[0], mac[1], mac[5], fails, WIFI_MAX_STRIKES, reason);
+        sec_log_event("WIFI_FAIL", det);
         ESP_LOGW(TAG, "Wi-Fi auth fail (%u/%d): MAC %02X:%02X:%02X:%02X:%02X:%02X (reason=%u)",
                  fails, WIFI_MAX_STRIKES, mac[0], mac[1], mac[2], mac[3], mac[4], mac[5], reason);
     }
+}
+
+#define SEC_LOG_CAP 16
+typedef struct {
+    uint32_t uptime_s;
+    char type[16];
+    char detail[48];
+} sec_event_entry_t;
+
+static portMUX_TYPE s_sec_log_lock = portMUX_INITIALIZER_UNLOCKED;
+static sec_event_entry_t s_sec_log[SEC_LOG_CAP];
+static int s_sec_log_head = 0;
+static int s_sec_log_count = 0;
+
+void sec_log_event(const char *type, const char *detail)
+{
+    uint32_t up = (uint32_t)(esp_timer_get_time() / 1000000ULL);
+    portENTER_CRITICAL(&s_sec_log_lock);
+    sec_event_entry_t *e = &s_sec_log[s_sec_log_head];
+    e->uptime_s = up;
+    strlcpy(e->type, type ? type : "EVENT", sizeof(e->type));
+    strlcpy(e->detail, detail ? detail : "", sizeof(e->detail));
+    s_sec_log_head = (s_sec_log_head + 1) % SEC_LOG_CAP;
+    if (s_sec_log_count < SEC_LOG_CAP) s_sec_log_count++;
+    portEXIT_CRITICAL(&s_sec_log_lock);
+}
+
+int sec_log_get_snapshot(uint32_t *t_out, char types[][16], char details[][48], int max_out)
+{
+    if (!t_out || !types || !details || max_out <= 0) return 0;
+    portENTER_CRITICAL(&s_sec_log_lock);
+    int n = (s_sec_log_count < max_out) ? s_sec_log_count : max_out;
+    for (int i = 0; i < n; i++) {
+        int idx = (s_sec_log_head - 1 - i + SEC_LOG_CAP) % SEC_LOG_CAP;
+        t_out[i] = s_sec_log[idx].uptime_s;
+        strlcpy(types[i], s_sec_log[idx].type, 16);
+        strlcpy(details[i], s_sec_log[idx].detail, 48);
+    }
+    portEXIT_CRITICAL(&s_sec_log_lock);
+    return n;
 }
 
 int wifi_get_active_temp_bans(void)
@@ -1443,10 +1489,23 @@ esp_err_t antenna_switch_set(int gpio, int state, int en_gpio)
     return antenna_switch_apply();
 }
 
+static volatile int64_t s_canary_end_us = 0;
+
+uint32_t ota_canary_remaining_s(void)
+{
+    int64_t end = s_canary_end_us;
+    if (end <= 0) return 0;
+    int64_t rem = end - esp_timer_get_time();
+    if (rem <= 0) return 0;
+    return (uint32_t)((rem + 999999LL) / 1000000LL);
+}
+
 static void ota_canary_task(void *arg)
 {
     const esp_partition_t *part = (const esp_partition_t *)arg;
     int stable_checks = 0;
+    s_canary_end_us = esp_timer_get_time() + (60LL * 1000000LL);
+    sec_log_event("BOOT_CANARY", part ? part->label : "ota");
     for (int i = 0; i < 30; i++) {
         vTaskDelay(pdMS_TO_TICKS(2000));
         uint32_t heap = esp_get_free_heap_size();
@@ -1454,6 +1513,8 @@ static void ota_canary_task(void *arg)
         if (heap >= 25000 && net_ok) {
             stable_checks++;
             if (stable_checks >= 2) {
+                s_canary_end_us = 0;
+                sec_log_event("CANARY_OK", part ? part->label : "ota");
                 ESP_LOGI(TAG, "OTA Canary PASSED (heap=%lu, net_ok=%d). Confirming '%s' valid.",
                          (unsigned long)heap, (int)net_ok, part ? part->label : "ota");
                 esp_ota_mark_app_valid_cancel_rollback();
@@ -1465,6 +1526,8 @@ static void ota_canary_task(void *arg)
             ESP_LOGW(TAG, "OTA Canary waiting (%d/30): heap=%lu net_ok=%d", i + 1, (unsigned long)heap, (int)net_ok);
         }
     }
+    s_canary_end_us = 0;
+    sec_log_event("CANARY_ROLLBACK", part ? part->label : "ota");
     ESP_LOGE(TAG, "OTA Canary FAILED after 60s! Rolling back to previous working firmware...");
     esp_ota_mark_app_invalid_rollback_and_reboot();
     vTaskDelete(NULL);

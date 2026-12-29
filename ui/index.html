@@ -307,6 +307,29 @@
     border: 1px solid var(--border); background: var(--bg-elevated); color: var(--text-primary);
     border-radius: 6px; padding: 4px 8px; font-size: 12px; font-weight: 600; cursor: pointer; flex-shrink: 0;
   }
+  .spark-wrap { margin-top: 6px; display: flex; align-items: center; gap: 8px; }
+  .spark { width: 100%; height: 28px; display: block; overflow: visible; }
+  .field-err { color: var(--err); font-size: 11.5px; min-height: 16px; }
+  .input.invalid { border-color: var(--err); }
+  .sec-table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--r-inner); }
+  .sec-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  .sec-table th, .sec-table td { padding: 8px 12px; text-align: left; border-bottom: 1px solid var(--border); }
+  .sec-table th { color: var(--text-secondary); font-weight: 600; background: var(--bg-elevated); }
+  .sec-table tr:last-child td { border-bottom: 0; }
+  .tamper-box {
+    display: none; padding: 14px 16px; border-radius: var(--r-inner);
+    background: var(--bg-input); border: 1px solid var(--border-hover);
+    font-family: var(--font-mono); font-size: 12px; line-height: 1.65;
+  }
+  .tamper-box.show { display: block; }
+  .tamper-pass { color: var(--ok); font-weight: 600; }
+  .tamper-fail { color: var(--err); font-weight: 600; }
+  a.btn { text-decoration: none; }
+  .kbd {
+    margin-left: auto; font-family: var(--font-mono); font-size: 10.5px;
+    padding: 1px 6px; border-radius: 4px; border: 1px solid var(--border); color: var(--text-muted);
+  }
+  @media (max-width: 900px) { .kbd { display: none; } }
   .toast-x {
     border: 0; background: transparent; color: var(--text-muted); cursor: pointer;
     min-width: 24px; min-height: 24px; padding: 0; font-size: 15px; line-height: 1; flex-shrink: 0;
@@ -329,11 +352,11 @@
 
   @media (max-width: 900px) {
     .app { grid-template-columns: minmax(0, 1fr); }
-    .sidebar { position: static; height: auto; flex-direction: row; align-items: center; border-right: 0; border-bottom: 1px solid var(--border); padding: 10px 12px; gap: 10px; overflow: hidden; }
+    .sidebar { position: static; height: auto; flex-direction: row; flex-wrap: wrap; justify-content: space-between; align-items: center; border-right: 0; border-bottom: 1px solid var(--border); padding: 10px 12px; gap: 10px; }
     .brand-sub { display: none; }
-    .nav { flex-direction: row; flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; flex: 1; min-width: 0; gap: 4px; }
-    .nav-btn { width: auto; white-space: nowrap; flex-shrink: 0; padding: 8px 10px; }
-    .sidebar-footer { margin-top: 0; padding-top: 0; border-top: 0; flex-direction: row; flex-shrink: 0; }
+    .nav { order: 3; flex: 0 0 100%; width: 100%; flex-direction: row; flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; gap: 6px; padding-bottom: 2px; }
+    .nav-btn { width: auto; white-space: nowrap; flex-shrink: 0; padding: 8px 12px; }
+    .sidebar-footer { order: 2; margin-top: 0; padding-top: 0; border-top: 0; flex-direction: row; flex-shrink: 0; }
     .eye-btn { width: 40px; height: 40px; right: 2px; }
     .seg-btn { min-height: 40px; }
     .bento-hero { grid-template-columns: 1fr; }
@@ -360,19 +383,19 @@
     <nav class="nav">
       <button class="nav-btn active" data-view="setup" type="button">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><circle cx="12" cy="20" r="1"/></svg>
-        <span>Overview &amp; Wi-Fi</span>
+        <span>Overview &amp; Wi-Fi</span><span class="kbd">1</span>
       </button>
       <button class="nav-btn" data-view="security" type="button">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-        <span>Security &amp; Firewall</span>
+        <span>Security &amp; Firewall</span><span class="kbd">2</span>
       </button>
       <button class="nav-btn" data-view="ota" type="button">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-        <span>Online OTA</span>
+        <span>Online OTA</span><span class="kbd">3</span>
       </button>
       <button class="nav-btn" data-view="flash" type="button">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
-        <span>USB Flash &amp; Log</span>
+        <span>USB Flash &amp; Log</span><span class="kbd">4</span>
       </button>
     </nav>
 
@@ -417,6 +440,11 @@
             <div class="kpi-label">Uplink Signal</div>
             <div class="kpi-val tnum" id="kpiUplink"><span class="skeleton"></span></div>
             <div class="kpi-meta mono tnum" id="kpiUplinkMeta">Checking link</div>
+            <div class="spark-wrap">
+              <svg class="spark" id="rssiSpark" viewBox="0 0 120 28" preserveAspectRatio="none" aria-label="RSSI signal trend">
+                <polyline id="rssiLine" fill="none" stroke="var(--brand)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" points=""></polyline>
+              </svg>
+            </div>
           </div>
           <div class="kpi-card">
             <div class="kpi-label">Connected Clients</div>
@@ -486,6 +514,7 @@
                   <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
                 </button>
               </div>
+              <span class="field-err" id="apPassErr"></span>
             </div>
             <div class="field">
               <label class="field-label" for="hostname">
@@ -500,6 +529,7 @@
                 <span class="help-wrap"><button class="help-btn" type="button" aria-label="Help">?</button><span class="help-pop">Extender 1: 192.168.4.1 | Extender 2: 192.168.5.1</span></span>
               </label>
               <input class="input mono tnum" id="apIp" value="192.168.4.1" autocomplete="off">
+              <span class="field-err" id="apIpErr"></span>
             </div>
           </div>
 
@@ -507,12 +537,49 @@
           <div class="actions">
             <button class="btn btn-primary" id="applyBtn" type="button">Apply &amp; Restart</button>
             <button class="btn" id="readStatusBtn" type="button">Read Full Config</button>
+            <a class="btn" id="openEspSetupLink" href="http://192.168.4.1/" target="_blank" rel="noopener noreferrer">Open ESP32 UI</a>
           </div>
         </div>
       </section>
 
       <!-- VIEW 2: SECURITY & FIREWALL -->
       <section class="view" id="view-security">
+        <div class="card">
+          <div class="card-head">
+            <h2 class="card-title">Live Security &amp; Attack Monitor</h2>
+            <span class="pill ok tnum" id="secStatusPill"><span class="dot"></span><span>Standby</span></span>
+          </div>
+          <div class="grid-2">
+            <div class="kpi-card">
+              <div class="kpi-label">OTA Signature Guard</div>
+              <div class="kpi-val mono tnum" id="secOtaSlot">-</div>
+              <div class="kpi-meta tnum" id="secOtaMeta">Connect ESP32 to read live status</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">Tamper Attempts Blocked</div>
+              <div class="kpi-val mono tnum" id="secTamperCount">0</div>
+              <div class="kpi-meta tnum" id="secCanaryMeta">Canary: Ready</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">Web / SSH Rate Limit</div>
+              <div class="kpi-val mono tnum" id="secLoginGuard">0 / 3</div>
+              <div class="kpi-meta tnum" id="secLoginMeta">0 total lockouts</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">Wi-Fi Auth Guard</div>
+              <div class="kpi-val mono tnum" id="secWifiGuard">0 fails</div>
+              <div class="kpi-meta tnum" id="secWifiMeta">0 active bans (0 total)</div>
+            </div>
+          </div>
+          <div style="font-size:13px;font-weight:600;color:var(--text-secondary)">Recent Security Events</div>
+          <div class="sec-table-wrap">
+            <table class="sec-table">
+              <thead><tr><th>Uptime</th><th>Event</th><th>Details</th></tr></thead>
+              <tbody id="secEventBody"><tr><td colspan="3" style="color:var(--text-muted)">No live security events recorded yet.</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+
         <div class="card">
           <div class="card-head">
             <h2 class="card-title">Security &amp; Network Hardening</h2>
@@ -599,7 +666,10 @@
               <div class="kpi-meta tnum" id="otaLocalMeta">-</div>
             </div>
             <div class="kpi-card">
-              <div class="kpi-label">GitHub Release</div>
+              <div class="kpi-label" style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+                <span>GitHub Release</span>
+                <span class="pill" id="otaSigBadge"><span class="dot"></span><span>Unchecked</span></span>
+              </div>
               <div class="kpi-val mono tnum" id="otaOnlineHash">Not checked</div>
               <div class="kpi-meta tnum" id="otaOnlineMeta">AhmerKhanNiazi/ESP32-Extender</div>
             </div>
@@ -607,8 +677,10 @@
           <div class="kpi-meta mono tnum" id="otaSha" style="white-space:normal;word-break:break-all">SHA-256: -</div>
           <div class="actions">
             <button class="btn" id="checkOtaBtn" type="button">Check Updates</button>
-            <button class="btn btn-primary" id="downloadOtaBtn" type="button">Download &amp; Verify SHA-256</button>
+            <button class="btn btn-primary" id="downloadOtaBtn" type="button">Download &amp; Verify ECDSA + SHA-256</button>
+            <button class="btn" id="tamperTestBtn" type="button">Simulate Tampered OTA</button>
           </div>
+          <div class="tamper-box" id="tamperBox" aria-live="polite"></div>
         </div>
 
         <div class="card">
@@ -634,6 +706,7 @@
           <div class="actions">
             <button class="btn" id="probeBtn" type="button">Test Connection</button>
             <button class="btn btn-primary" id="pushOtaBtn" type="button">Push OTA Update</button>
+            <a class="btn" id="openEspOtaLink" href="http://192.168.4.1/config" target="_blank" rel="noopener noreferrer">Open /config UI</a>
           </div>
         </div>
       </section>
@@ -702,6 +775,8 @@
     confirmAction: null,
     busy: false,
     dirty: false,
+    rssiHistory: [],
+    lastVersion: "",
   };
   const $ = (id) => document.getElementById(id);
   const TITLES = {
@@ -899,7 +974,7 @@
     }
   });
 
-  const LOCK_IDS = ["applyBtn", "readStatusBtn", "readStatusBtn2", "flashBtn", "pushOtaBtn", "downloadOtaBtn", "checkOtaBtn", "probeBtn", "refreshBtn"];
+  const LOCK_IDS = ["applyBtn", "readStatusBtn", "readStatusBtn2", "flashBtn", "pushOtaBtn", "downloadOtaBtn", "checkOtaBtn", "tamperTestBtn", "probeBtn", "refreshBtn"];
   function setGlobalBusy(on) {
     state.busy = on;
     LOCK_IDS.forEach((id) => {
@@ -974,18 +1049,97 @@
     $("otaLocalHash").textContent = fw.git_hash || "-";
     $("otaLocalMeta").textContent = `v${fw.version || "?"} · ${fw.build_time} · ${kb}`;
     $("otaSha").textContent = `SHA-256: ${fw.sha256}`;
+    if (fw.signature) setOtaSigBadge("pill ok", "ECDSA P-256 Signed");
+    else setOtaSigBadge("pill warn", "No Signature");
   }
 
-  function setBadge(cls, text) {
-    const badge = $("liveBadge");
-    badge.className = cls;
-    badge.textContent = "";
+  function setPill(el, cls, text) {
+    if (!el) return;
+    el.className = cls;
+    el.textContent = "";
     const dot = document.createElement("span");
     dot.className = "dot";
     const sp = document.createElement("span");
     sp.textContent = text;
-    badge.appendChild(dot);
-    badge.appendChild(sp);
+    el.appendChild(dot);
+    el.appendChild(sp);
+  }
+  function setOtaSigBadge(cls, text) { setPill($("otaSigBadge"), cls, text); }
+  function setBadge(cls, text) { setPill($("liveBadge"), cls, text); }
+
+  function updateEspLinks(ip) {
+    const clean = (ip || "192.168.4.1").trim();
+    if (/^(192\.168|10\.|172\.(1[6-9]|2\d|3[01]))/.test(clean) || /^[a-z0-9-]+\.local$/i.test(clean)) {
+      if ($("openEspSetupLink")) $("openEspSetupLink").href = `http://${clean}/`;
+      if ($("openEspOtaLink")) $("openEspOtaLink").href = `http://${clean}/config`;
+    }
+  }
+
+  function pushRssiSample(rssi) {
+    if (typeof rssi !== "number" || rssi >= 0 || rssi < -110) return;
+    state.rssiHistory.push(rssi);
+    if (state.rssiHistory.length > 30) state.rssiHistory.shift();
+    const pts = state.rssiHistory;
+    const min = Math.min(...pts, -90);
+    const max = Math.max(...pts, -30);
+    const span = Math.max(10, max - min);
+    const coords = pts.map((v, i) => {
+      const x = pts.length === 1 ? 120 : (i / (pts.length - 1)) * 120;
+      const y = 25 - ((v - min) / span) * 22;
+      return `${x.toFixed(1)},${y.toFixed(1)}`;
+    }).join(" ");
+    if ($("rssiLine")) $("rssiLine").setAttribute("points", coords);
+  }
+
+  function renderSecurityTelemetry(t) {
+    if (!t) return;
+    const hasSec = typeof t.ota_sig_rejects === "number" || typeof t.login_fails === "number";
+    if (!hasSec) {
+      setPill($("secStatusPill"), "pill warn tnum", "Legacy FW");
+      $("secOtaSlot").textContent = t.version ? `v${t.version}` : "-";
+      $("secOtaMeta").textContent = "Upgrade to v2.8.0 for live monitor";
+      return;
+    }
+    const lockS = t.login_lock_s || 0;
+    const bans = t.wifi_active_bans || 0;
+    if (lockS > 0 || bans > 0) setPill($("secStatusPill"), "pill err tnum", lockS > 0 ? `Locked (${lockS}s)` : `${bans} Ban Active`);
+    else setPill($("secStatusPill"), "pill ok tnum", "Guard Active");
+
+    $("secOtaSlot").textContent = `${t.ota_partition || "ota"} (${t.ota_state || "valid"})`;
+    $("secOtaMeta").textContent = t.ota_signed ? "ECDSA P-256 Enforced" : "Unsigned";
+    $("secTamperCount").textContent = String(t.ota_sig_rejects || 0);
+    $("secCanaryMeta").textContent = t.ota_canary_rem_s > 0 ? `Canary: ${t.ota_canary_rem_s}s left` : "Canary: Confirmed";
+    $("secLoginGuard").textContent = lockS > 0 ? `LOCKED (${lockS}s)` : `${t.login_fails || 0} / 3`;
+    $("secLoginMeta").textContent = `${t.login_lockouts || 0} total lockouts`;
+    $("secWifiGuard").textContent = `${t.wifi_auth_fails || 0} fails`;
+    $("secWifiMeta").textContent = `${bans} active bans (${t.wifi_total_bans || 0} total)`;
+
+    const body = $("secEventBody");
+    if (body) {
+      body.textContent = "";
+      const events = Array.isArray(t.sec_events) ? t.sec_events : [];
+      if (!events.length) {
+        const tr = document.createElement("tr");
+        const td = document.createElement("td");
+        td.colSpan = 3;
+        td.style.color = "var(--text-muted)";
+        td.textContent = "No security events recorded since boot.";
+        tr.appendChild(td);
+        body.appendChild(tr);
+      } else {
+        events.forEach((ev) => {
+          const tr = document.createElement("tr");
+          [`${ev.t}s`, ev.type, ev.detail].forEach((val, idx) => {
+            const td = document.createElement("td");
+            td.textContent = String(val || "-");
+            if (idx === 0) td.className = "mono tnum";
+            if (idx === 1 && /BAN|LOCK|TAMPER|CSRF/.test(String(val))) td.style.color = "var(--err)";
+            tr.appendChild(td);
+          });
+          body.appendChild(tr);
+        });
+      }
+    }
   }
 
   function renderLiveTelemetry(live) {
@@ -1023,7 +1177,16 @@
 
     if (t.uplink_connected) {
       $("kpiUplink").textContent = t.rssi ? `${t.rssi} dBm` : "Connected";
-      $("kpiUplinkMeta").textContent = t.uplink_ip ? `STA IP: ${t.uplink_ip}` : "Upstream linked";
+      if (typeof t.rssi === "number" && t.rssi < 0) {
+        pushRssiSample(t.rssi);
+        const min = Math.min(...state.rssiHistory);
+        const max = Math.max(...state.rssiHistory);
+        $("kpiUplinkMeta").textContent = state.rssiHistory.length > 1
+          ? `Range: ${min} to ${max} dBm`
+          : (t.uplink_ip ? `STA IP: ${t.uplink_ip}` : "Upstream linked");
+      } else {
+        $("kpiUplinkMeta").textContent = t.uplink_ip ? `STA IP: ${t.uplink_ip}` : "Upstream linked";
+      }
     } else {
       $("kpiUplink").textContent = "Offline";
       $("kpiUplinkMeta").textContent = "No upstream link";
@@ -1042,11 +1205,14 @@
       $("kpiUptime").textContent = `Uptime: ${t.uptime}`;
     }
     if (t.version) {
+      state.lastVersion = t.version;
       $("kpiFw").textContent = `v${t.version}`;
       $("sideVer").textContent = `v${t.version}`;
       $("kpiFwMeta").textContent = `AP: ${t.ap_ip || "192.168.4.1"}`;
       $("hwNodeIp").textContent = t.ap_ip || "192.168.4.1";
+      updateEspLinks(t.ap_ip || "192.168.4.1");
     }
+    renderSecurityTelemetry(t);
   }
 
   async function pollLive() {
@@ -1162,7 +1328,10 @@
       updateStagedFw(res.local);
       $("otaOnlineHash").textContent = res.online.git_hash || "Unknown";
       $("otaOnlineMeta").textContent = `v${res.online.version || "?"} · ${res.online.build_time || "-"}`;
-      toast(res.update_available ? "New firmware release available." : "Staged firmware is up to date.", "ok");
+      if (res.online.signature) setOtaSigBadge("pill ok", "ECDSA P-256 Signed");
+      else if (state.otaRepo === "AhmerKhanNiazi/ESP32-Extender") setOtaSigBadge("pill err", "Unsigned");
+      else setOtaSigBadge("pill warn", "Upstream (SHA-256)");
+      toast(res.update_available ? `New release available: v${res.online.version || "new"}.` : "Staged firmware is up to date.", "ok");
     } catch (err) {
       toast(err.message, "err");
     }
@@ -1172,13 +1341,44 @@
     try {
       const res = await api("/api/ota/download", { method: "POST", body: JSON.stringify({ repo: state.otaRepo }) });
       updateStagedFw(res.local);
-      appendLog(`Verified OTA (${res.repo}): ${res.verified.size_bytes} bytes, SHA-256 ${res.verified.sha256}`);
-      toast("Firmware downloaded and SHA-256 verified.", "ok");
+      appendLog(`Verified OTA (${res.repo}): ${res.verified.size_bytes} bytes, SHA-256 ${res.verified.sha256}, ECDSA=${res.verified.ecdsa_verified}`);
+      toast(res.verified.ecdsa_verified ? "Firmware verified (ECDSA P-256 + SHA-256)." : "Firmware downloaded and SHA-256 verified.", "ok");
     } catch (err) {
       appendLog("OTA ERROR: " + err.message);
       toast(err.message, "err");
     }
-  }, ["Downloading release binary...", "Verifying magic 0xE9 & SHA-256...", "Staging firmware..."]));
+  }, ["Downloading release binary...", "Verifying magic 0xE9, SHA-256 & ECDSA P-256...", "Staging firmware..."]));
+
+  $("tamperTestBtn").addEventListener("click", () => withBusy($("tamperTestBtn"), "Testing...", async () => {
+    const box = $("tamperBox");
+    try {
+      const r = await api("/api/ota/tamper-test", { method: "POST" });
+      box.textContent = "";
+      box.classList.add("show");
+      const addLine = (label, val, cls) => {
+        const div = document.createElement("div");
+        const k = document.createElement("span");
+        k.textContent = label + ": ";
+        k.style.color = "var(--text-secondary)";
+        const v = document.createElement("span");
+        v.textContent = val;
+        if (cls) v.className = cls;
+        div.appendChild(k);
+        div.appendChild(v);
+        box.appendChild(div);
+      };
+      addLine("Original Binary", r.original_verified ? "VALID (ECDSA P-256 accepted)" : "INVALID", r.original_verified ? "tamper-pass" : "tamper-fail");
+      addLine("Simulated Attack", `Flipped 1 bit at byte offset ${r.flip_offset} (in-memory only)`);
+      addLine("SHA-256 Check", r.sha256_mismatch ? "MISMATCH detected" : "No mismatch", r.sha256_mismatch ? "tamper-fail" : "tamper-pass");
+      addLine("ECDSA P-256 Check", r.ecdsa_rejected ? `REJECTED (${r.reject_reason})` : "NOT REJECTED", r.ecdsa_rejected ? "tamper-fail" : "tamper-pass");
+      addLine("Verdict", r.ecdsa_rejected ? "PASS — Tampered firmware safely blocked" : "FAIL — Check signing key", r.ecdsa_rejected ? "tamper-pass" : "tamper-fail");
+      toast(r.ecdsa_rejected ? "Tamper test passed: 1-bit flip rejected." : "Tamper test warning!", r.ecdsa_rejected ? "ok" : "err");
+      appendLog(`TAMPER SELF-TEST: orig_valid=${r.original_verified}, sha_mismatch=${r.sha256_mismatch}, ecdsa_rejected=${r.ecdsa_rejected}`);
+    } catch (err) {
+      box.classList.remove("show");
+      toast(err.message, "err");
+    }
+  }));
 
   $("probeBtn").addEventListener("click", () => withBusy($("probeBtn"), "Testing...", async () => {
     const host = $("otaHost").value.trim() || "192.168.4.1";
@@ -1191,11 +1391,27 @@
     }
   }));
 
+  function watchOtaReconnect(host) {
+    let tries = 0;
+    const iv = setInterval(async () => {
+      tries++;
+      if (tries > 20) { clearInterval(iv); return; }
+      try {
+        const r = await api(`/api/esp/probe?host=${encodeURIComponent(host)}`);
+        if (r.reachable && r.telemetry && r.telemetry.version) {
+          clearInterval(iv);
+          toast(`Device back online on v${r.telemetry.version}!`, "ok");
+          pollLive();
+        }
+      } catch {}
+    }, 2000);
+  }
+
   $("pushOtaBtn").addEventListener("click", () => {
     const host = $("otaHost").value.trim() || "192.168.4.1";
     openConfirm(
       "Push Wireless OTA Update",
-      `Upload the verified firmware image to http://${host}/api/ota-upload? The device will swap OTA slots and reboot.`,
+      `Upload the ECDSA-signed firmware image to http://${host}/api/ota-upload? The device will swap OTA slots and reboot.`,
       "Push Update",
       () => withBusy($("pushOtaBtn"), "Uploading...", async () => {
         try {
@@ -1203,14 +1419,39 @@
             method: "POST",
             body: JSON.stringify({ host, router_password: $("otaPass").value }),
           });
-          appendLog(`Wireless OTA pushed to ${res.host}: ${res.msg}`);
-          toast(res.msg || "OTA upload complete.", "ok");
+          appendLog(`Wireless OTA pushed to ${res.host}: ${res.msg} (ecdsa_signed=${res.ecdsa_signed})`);
+          toast(res.msg || "OTA upload complete. Waiting for reboot...", "ok");
+          setTimeout(() => watchOtaReconnect(host), 4000);
         } catch (err) {
           appendLog("OTA PUSH ERROR: " + err.message);
           toast(err.message, "err");
         }
-      }, ["Authenticating with ESP32...", "Uploading OTA image over Wi-Fi...", "Verifying & rebooting ESP32..."])
+      }, ["Authenticating with ESP32...", "Uploading signed OTA image over Wi-Fi...", "Verifying & rebooting ESP32..."])
     );
+  });
+
+  $("apPass").addEventListener("input", () => {
+    const v = $("apPass").value;
+    const bad = v.length > 0 && v.length < 8;
+    $("apPass").classList.toggle("invalid", bad);
+    $("apPassErr").textContent = bad ? "WPA2/WPA3 requires at least 8 characters." : "";
+  });
+  $("apIp").addEventListener("input", () => {
+    const v = $("apIp").value.trim();
+    const ok = !v || /^(192\.168|10\.|172\.(1[6-9]|2\d|3[01]))(\.\d{1,3}){2,3}$/.test(v);
+    $("apIp").classList.toggle("invalid", !ok);
+    $("apIpErr").textContent = ok ? "" : "Enter a private LAN IPv4 (e.g. 192.168.4.1).";
+    if (ok && v) updateEspLinks(v);
+  });
+  $("otaHost").addEventListener("input", () => updateEspLinks($("otaHost").value));
+
+  document.addEventListener("keydown", (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const tag = (document.activeElement && document.activeElement.tagName) || "";
+    if (/INPUT|TEXTAREA|SELECT/.test(tag)) return;
+    if ($("confirmModal").classList.contains("open")) return;
+    const map = { "1": "setup", "2": "security", "3": "ota", "4": "flash" };
+    if (map[e.key]) showView(map[e.key]);
   });
 
   function runFlash(erase) {

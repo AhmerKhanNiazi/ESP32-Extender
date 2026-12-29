@@ -83,7 +83,7 @@ document.getElementById('dhcp_mac').scrollIntoView({behavior: 'smooth', block: '
 <label style='cursor:pointer;'><input type='checkbox' name='known_only' value='1' "
 
 #define MAPPINGS_CHUNK_KNOWN_POST " \
-onchange=\"if(!this.checked||confirm('Only clients with a fixed-IP reservation below will be able to connect. Make sure your own device is listed.'))this.form.submit();else this.checked=false;\"> \
+onchange=\"var el=this;if(!el.checked){el.form.submit();return;}uiConfirm('Only clients with a fixed-IP reservation below will be able to connect. Make sure your device is listed.',function(){el.form.submit();},'Allow Known Clients Only');el.checked=false;\"> \
 Allow only known clients</label> \
 <small style='color:#94A3B8;'>(MACs with a fixed-IP reservation below; applies to new connections)</small>\
 </form>"
@@ -111,7 +111,7 @@ Allow only known clients</label> \
 <tr><td>IP Address</td><td><input type='text' name='dhcp_ip' id='dhcp_ip' placeholder='192.168.4.100'/></td></tr>\
 <tr><td>Name (optional)</td><td><input type='text' name='dhcp_name' id='dhcp_name' placeholder='My Device'/></td></tr>\
 <tr><td></td><td><input type='submit' name='dhcp_action' value='Add Reservation' class='ok-button' style='width:100%;'/>\
-<input type='submit' name='dhcp_action' value='Block' class='red-button' style='width:100%;margin-top:8px;' onclick=\"if(!confirm('Block this MAC address by assigning 0.0.0.0?'))return false;document.getElementById('dhcp_ip').value='0.0.0.0';\"/></td></tr>\
+<input type='button' value='Block' class='red-button' style='width:100%;margin-top:8px;' onclick=\"var f=this.form;uiConfirm('Block this MAC address by assigning 0.0.0.0?',function(){document.getElementById('dhcp_ip').value='0.0.0.0';var h=document.createElement('input');h.type='hidden';h.name='dhcp_action';h.value='Block';f.appendChild(h);f.submit();},'Block Client');\"/></td></tr>\
 </table>\
 </form>\
 </div>"
