@@ -15,7 +15,7 @@
 /* After logout section, before ACL sections */
 #define FIREWALL_CHUNK_MID2 "\
 </div>\
-<p style='color: #888; font-size: 0.8rem; margin-bottom: 0.8rem;'>Rules processed top-down. First match wins. No match = allow (permissive).</p>"
+<p style='color: #94A3B8; font-size: 0.8rem; margin-bottom: 0.8rem;'>Rules processed top-down. First match wins. No match = allow (permissive).</p>"
 
 /* After ACL sections (add form and footer) */
 #define FIREWALL_CHUNK_TAIL "\

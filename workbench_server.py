@@ -4,6 +4,7 @@ import io
 import ipaddress
 import os
 import secrets
+import threading
 from typing import Literal, Optional
 
 from fastapi import FastAPI, HTTPException, Query, Request
@@ -39,18 +40,20 @@ PRESETS = [
     {
         "id": "extender1",
         "label": "Extender 1",
-        "ap_ssid": "ESP32 Extender",
+        "ap_ssid": "TeamESP 32",
         "hostname": "esp32-extender-1",
         "ap_ip": "192.168.4.1",
     },
     {
         "id": "extender2",
         "label": "Extender 2",
-        "ap_ssid": "ESP32 Extender 2",
+        "ap_ssid": "TeamESP 32 Node 2",
         "hostname": "esp32-extender-2",
         "ap_ip": "192.168.5.1",
     },
 ]
+
+SERIAL_LOCK = threading.Lock()
 
 WORKBENCH_CSRF_TOKEN = secrets.token_hex(32)
 ALLOWED_HOSTS = frozenset({"127.0.0.1:8787", "localhost:8787", "127.0.0.1", "localhost", "testserver"})
@@ -225,6 +228,8 @@ def api_live(host: str = Query(default="192.168.4.1"), port: Optional[str] = Que
     # 2. Fallback to live non-resetting USB serial telemetry
     usb_port = port or find_esp32_port()
     if usb_port:
+        if not SERIAL_LOCK.acquire(blocking=False):
+            return {"ok": True, "source": "offline", "port": usb_port, "host": probe["host"], "error": "Serial port busy.", "telemetry": None}
         try:
             st = read_device_status(usb_port)
             return {
@@ -245,6 +250,8 @@ def api_live(host: str = Query(default="192.168.4.1"), port: Optional[str] = Que
                 "error": str(exc),
                 "telemetry": None,
             }
+        finally:
+            SERIAL_LOCK.release()
 
     if probe.get("reachable"):
         return {
@@ -271,7 +278,12 @@ def api_serial_status(req: SerialPortRequest):
             status_code=400,
             content={"ok": False, "error": "No ESP32 COM port detected. Check USB cable and driver."},
         )
-    data = read_device_status(port)
+    if not SERIAL_LOCK.acquire(blocking=False):
+        return JSONResponse(status_code=409, content={"ok": False, "error": "COM port is busy with another operation."})
+    try:
+        data = read_device_status(port)
+    finally:
+        SERIAL_LOCK.release()
     return {"ok": True, **data}
 
 
@@ -283,25 +295,30 @@ def api_serial_configure(req: ConfigureRequest):
             status_code=400,
             content={"ok": False, "error": "No ESP32 COM port detected. Check USB cable and driver."},
         )
-    logs = configure_device(
-        port=port,
-        sta_ssid=req.sta_ssid.strip(),
-        sta_pass=req.sta_pass,
-        ap_ssid=req.ap_ssid.strip(),
-        ap_pass=req.ap_pass,
-        web_pass=req.web_pass,
-        watchdog_s=req.watchdog_s,
-        led_gpio=req.led_gpio,
-        ap_dns=req.ap_dns,
-        web_bind=req.web_bind,
-        ap_auth=req.ap_auth,
-        hostname=req.hostname.strip(),
-        ap_ip=req.ap_ip,
-        apply_optimizations=req.apply_optimizations,
-        isolate_lan=req.isolate_lan,
-        lockdown_web_ui=req.lockdown_web_ui,
-        restart_after=req.restart_after,
-    )
+    if not SERIAL_LOCK.acquire(blocking=False):
+        return JSONResponse(status_code=409, content={"ok": False, "error": "COM port is busy with another operation."})
+    try:
+        logs = configure_device(
+            port=port,
+            sta_ssid=req.sta_ssid.strip(),
+            sta_pass=req.sta_pass,
+            ap_ssid=req.ap_ssid.strip(),
+            ap_pass=req.ap_pass,
+            web_pass=req.web_pass,
+            watchdog_s=req.watchdog_s,
+            led_gpio=req.led_gpio,
+            ap_dns=req.ap_dns,
+            web_bind=req.web_bind,
+            ap_auth=req.ap_auth,
+            hostname=req.hostname.strip(),
+            ap_ip=req.ap_ip,
+            apply_optimizations=req.apply_optimizations,
+            isolate_lan=req.isolate_lan,
+            lockdown_web_ui=req.lockdown_web_ui,
+            restart_after=req.restart_after,
+        )
+    finally:
+        SERIAL_LOCK.release()
     return {"ok": True, "port": port, "log": logs}
 
 
@@ -313,11 +330,16 @@ def api_serial_flash(req: FlashRequest):
             status_code=400,
             content={"ok": False, "error": "No ESP32 COM port detected. Check USB cable and driver."},
         )
+    if not SERIAL_LOCK.acquire(blocking=False):
+        return JSONResponse(status_code=409, content={"ok": False, "error": "COM port is busy with another operation."})
     buf = io.StringIO()
-    with contextlib.redirect_stdout(buf):
-        if req.erase:
-            erase_flash(port)
-        flash_firmware(port)
+    try:
+        with contextlib.redirect_stdout(buf):
+            if req.erase:
+                erase_flash(port)
+            flash_firmware(port)
+    finally:
+        SERIAL_LOCK.release()
     return {
         "ok": True,
         "port": port,

@@ -967,6 +967,7 @@ static void wifi_event_handler(void* arg, esp_event_base_t event_base,
         if (client_stats_on_disconnect(event->mac) && connect_count > 0) {
             connect_count--;
         }
+        wifi_record_ap_auth_reason(event->mac, event->reason);
 
         /* Look up device name from DHCP reservations */
         const char* name = lookup_device_name_by_mac(event->mac);

@@ -85,7 +85,7 @@ document.getElementById('dhcp_mac').scrollIntoView({behavior: 'smooth', block: '
 #define MAPPINGS_CHUNK_KNOWN_POST " \
 onchange=\"if(!this.checked||confirm('Only clients with a fixed-IP reservation below will be able to connect. Make sure your own device is listed.'))this.form.submit();else this.checked=false;\"> \
 Allow only known clients</label> \
-<small style='color:#888;'>(MACs with a fixed-IP reservation below; applies to new connections)</small>\
+<small style='color:#94A3B8;'>(MACs with a fixed-IP reservation below; applies to new connections)</small>\
 </form>"
 
 #define MAPPINGS_CHUNK_MID3B "\

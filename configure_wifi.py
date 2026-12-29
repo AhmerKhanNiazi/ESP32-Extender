@@ -11,7 +11,7 @@ DEFAULT_WATCHDOG_S = 120
 DEFAULT_LED_GPIO = "2"
 DEFAULT_AP_DNS = "1.1.1.1"
 DEFAULT_WEB_BIND = "ap"
-DEFAULT_AP_AUTH = "wpa2wpa3"
+DEFAULT_AP_AUTH = "wpa2"
 VALID_AP_AUTH = ("wpa2", "wpa3", "wpa2wpa3")
 VALID_WEB_BIND = ("ap", "sta", "vpn", "all", "ap,sta")
 

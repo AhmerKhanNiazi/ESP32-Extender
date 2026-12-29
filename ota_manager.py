@@ -1,3 +1,4 @@
+import base64
 import hashlib
 import ipaddress
 import os
@@ -11,6 +12,8 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 FW_DIR = os.path.join(BASE_DIR, "firmware")
 BIN_PATH = os.path.join(FW_DIR, "esp32_nat_router.bin")
 INFO_PATH = os.path.join(FW_DIR, "build_info.txt")
+PUBKEY_PATH = os.path.join(BASE_DIR, "firmware_src", "components", "http_server", "ota_public_key.h")
+VERSION_PATH = os.path.join(BASE_DIR, "firmware_src", "VERSION")
 
 CUSTOM_REPO = "AhmerKhanNiazi/ESP32-Extender"
 UPSTREAM_REPO = "martin-ger/esp32_nat_router"
@@ -66,6 +69,55 @@ def validate_repo_ref(repo: str, branch: str):
         )
 
 
+def _read_source_version() -> str:
+    try:
+        if os.path.isfile(VERSION_PATH):
+            with open(VERSION_PATH, "r", encoding="utf-8", errors="replace") as f:
+                ver = f.read().strip()
+                if ver:
+                    return ver
+    except OSError:
+        pass
+    return "Unknown"
+
+
+def load_ota_public_key(pubkey_header_path: str | None = None):
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+
+    path = pubkey_header_path or PUBKEY_PATH
+    if not os.path.isfile(path):
+        raise ValueError("OTA public key header not found.")
+    with open(path, "r", encoding="utf-8", errors="replace") as f:
+        hdr = f.read()
+    pem_lines = re.findall(r'"([^"]+)"', hdr)
+    pub_pem = "".join(pem_lines).replace("\\n", "\n").encode("ascii")
+    pub_key = serialization.load_pem_public_key(pub_pem)
+    if not isinstance(pub_key, ec.EllipticCurvePublicKey) or not isinstance(pub_key.curve, ec.SECP256R1):
+        raise ValueError("OTA public key must be ECDSA P-256 (SECP256R1).")
+    return pub_key
+
+
+def verify_ota_ecdsa_signature(data: bytes, sig_b64: str, pubkey_header_path: str | None = None) -> bool:
+    from cryptography.exceptions import InvalidSignature
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.asymmetric import ec
+
+    clean_sig = "".join((sig_b64 or "").split())
+    if not clean_sig:
+        raise ValueError("Missing ECDSA P-256 OTA signature. Download rejected.")
+    try:
+        sig_bytes = base64.b64decode(clean_sig, validate=True)
+    except Exception:
+        raise ValueError("Malformed base64 ECDSA P-256 signature. Download rejected.")
+    pub_key = load_ota_public_key(pubkey_header_path)
+    try:
+        pub_key.verify(sig_bytes, data, ec.ECDSA(hashes.SHA256()))
+    except InvalidSignature:
+        raise ValueError("ECDSA P-256 signature verification failed! Firmware may be tampered.")
+    return True
+
+
 def parse_build_info(text: str) -> dict:
     info = {
         "target": "",
@@ -73,6 +125,7 @@ def parse_build_info(text: str) -> dict:
         "build_time": "",
         "git_hash": "",
         "sha256": "",
+        "signature": "",
         "raw": (text or "").strip(),
     }
     for line in (text or "").splitlines():
@@ -91,6 +144,8 @@ def parse_build_info(text: str) -> dict:
             info["git_hash"] = v
         elif k == "sha256":
             info["sha256"] = v.lower()
+        elif k == "signature":
+            info["signature"] = v
     return info
 
 
@@ -122,11 +177,12 @@ def validate_firmware_binary(data: bytes, expected_sha256: str = "") -> dict:
 def get_local_firmware_info() -> dict:
     info = {
         "target": "Unknown",
-        "version": "2.5.0",
+        "version": _read_source_version(),
         "build_time": "Unknown",
         "git_hash": "Unknown",
         "size_bytes": 0,
         "sha256": "",
+        "signature": "",
         "magic_ok": False,
         "exists": False,
     }
@@ -137,6 +193,7 @@ def get_local_firmware_info() -> dict:
             info["version"] = parsed["version"] or info["version"]
             info["build_time"] = parsed["build_time"] or info["build_time"]
             info["git_hash"] = parsed["git_hash"] or info["git_hash"]
+            info["signature"] = parsed["signature"] or ""
     if os.path.isfile(BIN_PATH):
         with open(BIN_PATH, "rb") as f:
             data = f.read()
@@ -225,6 +282,14 @@ def download_online_firmware(repo: str = DEFAULT_REPO, branch: str = DEFAULT_BRA
     parsed = parse_build_info(raw_info.decode("utf-8", errors="replace"))
     bin_data = _fetch_asset(repo, branch, "esp32_nat_router.bin", timeout=60.0)
     meta = validate_firmware_binary(bin_data, expected_sha256=parsed.get("sha256", ""))
+    ecdsa_verified = False
+    if repo == CUSTOM_REPO:
+        sig_b64 = parsed.get("signature", "")
+        if not sig_b64:
+            sig_raw = _fetch_asset(repo, branch, "esp32_nat_router.bin.sig", timeout=15.0)
+            sig_b64 = base64.b64encode(sig_raw).decode("ascii")
+        ecdsa_verified = verify_ota_ecdsa_signature(bin_data, sig_b64)
+    meta["ecdsa_verified"] = ecdsa_verified
     os.makedirs(FW_DIR, exist_ok=True)
 
     for target_path, payload in ((BIN_PATH, bin_data), (INFO_PATH, raw_info)):
@@ -240,9 +305,14 @@ def download_online_firmware(repo: str = DEFAULT_REPO, branch: str = DEFAULT_BRA
                 os.remove(tmp_path)
 
     updated = get_local_firmware_info()
+    msg = (
+        "Latest firmware downloaded, SHA-256 and ECDSA P-256 verified."
+        if ecdsa_verified
+        else "Latest firmware downloaded and SHA-256 verified."
+    )
     return {
         "ok": True,
-        "msg": "Latest firmware downloaded and SHA-256 verified.",
+        "msg": msg,
         "repo": repo,
         "verified": meta,
         "local": updated,
@@ -252,7 +322,7 @@ def download_online_firmware(repo: str = DEFAULT_REPO, branch: str = DEFAULT_BRA
 def probe_esp32_web(host: str) -> dict:
     clean = validate_host(host)
     try:
-        with httpx.Client(timeout=2.5, follow_redirects=False) as client:
+        with httpx.Client(timeout=1.5, follow_redirects=False) as client:
             resp_api = client.get(f"http://{clean}/api/status")
             if resp_api.status_code == 200:
                 try:

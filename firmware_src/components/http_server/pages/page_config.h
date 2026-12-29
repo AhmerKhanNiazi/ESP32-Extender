@@ -16,7 +16,7 @@
 <div style='display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;'>\
 <div>\
 <h1 style='margin: 0;'>Configuration</h1>\
-<p style='color:#64748B;font-size:13px;margin:2px 0 0 0;'>Wi-Fi, Security, and Firmware OTA</p>\
+<p style='color:#94A3B8;font-size:13px;margin:2px 0 0 0;'>Wi-Fi, Security, and Firmware OTA</p>\
 </div>"
 
 /* After logout section */
@@ -26,8 +26,7 @@
 var qs = window.location.search.substr(1);\
 var formSubmitted = qs.indexOf('ap_ssid=') !== -1 || (qs.indexOf('ssid=') !== -1 && qs.indexOf('password=') !== -1) || qs.indexOf('staticip=') !== -1 || qs.indexOf('reset=') !== -1 || qs.indexOf('disable_interface=') !== -1;\
 if (formSubmitted) {\
-document.getElementById('container').style.display = 'none';\
-document.body.innerHTML ='<div id=\"container\" style=\"max-width:440px;margin:48px auto;text-align:center;\"><h1>Applying Settings</h1><p id=\"rbMsg\" style=\"margin:16px 0;color:#94A3B8;\">Device is rebooting. Waiting for reconnect...</p></div>';\
+var c=document.getElementById('container');if(c){c.textContent='';c.style.maxWidth='440px';c.style.margin='48px auto';c.style.textAlign='center';var h=document.createElement('h1');h.textContent='Applying Settings';var p=document.createElement('p');p.id='rbMsg';p.style.margin='16px 0';p.style.color='#94A3B8';p.textContent='Device is rebooting. Waiting for reconnect...';c.appendChild(h);c.appendChild(p);}\
 setTimeout(function(){ var pt=setInterval(function(){ fetch('/api/status',{cache:'no-store'}).then(function(r){ if(r.ok){ clearInterval(pt); location.href='/'; } }).catch(function(){}); }, 1200); }, 2500);\
 }\
 </script>"
@@ -36,7 +35,7 @@ setTimeout(function(){ var pt=setInterval(function(){ fetch('/api/status',{cache
 /* ETH_UPLINK builds add an extra %d for ap_channel */
 #if CONFIG_ETH_UPLINK
 #define CONFIG_CHUNK_AP_CHANNEL_ROW \
-"<tr><td>Channel</td><td><input type='number' name='ap_channel' min='0' max='13' value='%d' style='width:4em'/> <span style='color:#888;font-size:0.85rem;'>(0 = auto)</span></td></tr>"
+"<tr><td>Channel</td><td><input type='number' name='ap_channel' min='0' max='13' value='%d' style='width:4em'/> <span style='color:#94A3B8;font-size:0.85rem;'>(0 = auto)</span></td></tr>"
 #else
 #define CONFIG_CHUNK_AP_CHANNEL_ROW ""
 #endif
@@ -52,9 +51,9 @@ setTimeout(function(){ var pt=setInterval(function(){ fetch('/api/status',{cache
 <tr><td>MAC Address</td><td><input type='text' name='ap_mac' value='%s' placeholder='AA:BB:CC:DD:EE:FF'/></td></tr>\
 " CONFIG_CHUNK_AP_CHANNEL_ROW "\
 <tr><td>Security</td><td><select name='ap_auth'><option value='0' %s>WPA2/WPA3</option><option value='1' %s>WPA2 only</option><option value='2' %s>WPA3 only</option></select></td></tr>\
-<tr><td>NAT</td><td><input type='checkbox' name='ap_nat' value='1' %s> <span style='color:#888;font-size:0.85rem;'>Enabled (uncheck for routed mode)</span></td></tr>\
-<tr><td>Enabled</td><td><input type='checkbox' name='ap_enabled' value='1' %s> <span style='color:#888;font-size:0.85rem;'>AP interface active</span></td></tr>\
-<tr><td>Options</td><td><input type='checkbox' id='ap_op' name='ap_open' value='1' %s onchange=\"if(this.checked)document.getElementById('ap_pw').value='';\"> <span style='color:#888;font-size:0.85rem;'>Open (no password)</span> &nbsp; <input type='checkbox' name='ap_hidden' value='1' %s> <span style='color:#888;font-size:0.85rem;'>Hidden SSID</span></td></tr>\
+<tr><td>NAT</td><td><input type='checkbox' name='ap_nat' value='1' %s> <span style='color:#94A3B8;font-size:0.85rem;'>Enabled (uncheck for routed mode)</span></td></tr>\
+<tr><td>Enabled</td><td><input type='checkbox' name='ap_enabled' value='1' %s> <span style='color:#94A3B8;font-size:0.85rem;'>AP interface active</span></td></tr>\
+<tr><td>Options</td><td><input type='checkbox' id='ap_op' name='ap_open' value='1' %s onchange=\"if(this.checked)document.getElementById('ap_pw').value='';\"> <span style='color:#94A3B8;font-size:0.85rem;'>Open (no password)</span> &nbsp; <input type='checkbox' name='ap_hidden' value='1' %s> <span style='color:#94A3B8;font-size:0.85rem;'>Hidden SSID</span></td></tr>\
 <tr><td></td><td><input type='submit' value='Save &amp; Reboot' class='ok-button'/></td></tr>\
 </table>\
 </form>"
@@ -83,9 +82,9 @@ setTimeout(function(){ var pt=setInterval(function(){ fetch('/api/status',{cache
 <table>\
 <tr><td>SSID</td><td><input type='text' name='ssid' value='%s' placeholder='Uplink network'/></td></tr>\
 <tr><td>Password</td><td><input type='password' id='sta_pw' name='password' placeholder='unchanged' oninput=\"document.getElementById('sta_op').checked=false;\"/></td></tr>\
-<tr><td></td><td><input type='checkbox' id='sta_op' name='sta_open' value='1' %s onchange=\"if(this.checked)document.getElementById('sta_pw').value='';\"> <span style='color:#888;font-size:0.85rem;'>Open network (no password)</span></td></tr>\
+<tr><td></td><td><input type='checkbox' id='sta_op' name='sta_open' value='1' %s onchange=\"if(this.checked)document.getElementById('sta_pw').value='';\"> <span style='color:#94A3B8;font-size:0.85rem;'>Open network (no password)</span></td></tr>\
 " CONFIG_CHUNK_STA_BAND_ROW "\
-<tr><td colspan='2' style='padding-top: 1rem; color: #888; font-size: 0.85rem;'>WPA2 Enterprise (optional)</td></tr>\
+<tr><td colspan='2' style='padding-top: 1rem; color: #94A3B8; font-size: 0.85rem;'>WPA2 Enterprise (optional)</td></tr>\
 <tr><td>Username</td><td><input type='text' name='ent_username' value='%s' placeholder='Enterprise username'/></td></tr>\
 <tr><td>Identity</td><td><input type='text' name='ent_identity' value='%s' placeholder='Optional (defaults to username)'/></td></tr>\
 <tr><td>EAP Method</td><td><select name='eap_method'>\
@@ -101,8 +100,8 @@ setTimeout(function(){ var pt=setInterval(function(){ fetch('/api/status',{cache
 <option value='3' %s>CHAP</option>\
 </select></td></tr>\
 <tr><td>Options</td><td>\
-<input type='checkbox' name='cert_bundle' value='1' %s> <span style='color:#888;font-size:0.85rem;'>Use CA cert bundle</span><br>\
-<input type='checkbox' name='no_time_chk' value='1' %s> <span style='color:#888;font-size:0.85rem;'>Skip cert time check</span>\
+<input type='checkbox' name='cert_bundle' value='1' %s> <span style='color:#94A3B8;font-size:0.85rem;'>Use CA cert bundle</span><br>\
+<input type='checkbox' name='no_time_chk' value='1' %s> <span style='color:#94A3B8;font-size:0.85rem;'>Skip cert time check</span>\
 </td></tr>\
 <tr><td>MAC Address</td><td><input type='text' name='sta_mac' value='%s' placeholder='AA:BB:CC:DD:EE:FF'/></td></tr>\
 <tr><td></td><td><input type='submit' value='Save &amp; Reboot' class='ok-button'/></td></tr>\

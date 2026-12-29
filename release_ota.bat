@@ -71,7 +71,7 @@ echo [OK] Pushed v%NEXT_VER% to GitHub!
 echo Wait ~3 minutes for GitHub Actions to finish building:
 echo   https://github.com/AhmerKhanNiazi/ESP32-Extender/actions
 echo.
-echo Then open http://192.168.4.1/config -> Check Online -> Auto-Update Online!
+echo Then open http://192.168.4.1/config, click Check Online, then Auto-Update Online!
 pause
 exit /b 0
 

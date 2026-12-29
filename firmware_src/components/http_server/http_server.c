@@ -1982,7 +1982,7 @@ static esp_err_t index_get_handler(httpd_req_t *req)
                  (unsigned long)pcap_get_captured_count(),
                  (unsigned long)pcap_get_dropped_count());
     } else {
-        snprintf(row, sizeof(row), "<tr><td>Monitoring:</td><td><span style='color: #888;'>Off</span></td></tr>");
+        snprintf(row, sizeof(row), "<tr><td>Monitoring:</td><td><span style='color: #94A3B8;'>Off</span></td></tr>");
     }
     SEND_CHUNK(req, row, HTTPD_RESP_USE_STRLEN);
 
@@ -2011,7 +2011,7 @@ static esp_err_t index_get_handler(httpd_req_t *req)
             msg_style = "background: rgba(34,197,94,0.12); color: #4ADE80; border: 1px solid rgba(34,197,94,0.35)";
         }
         snprintf(row, sizeof(row),
-                 "<div style='margin-top: 16px; padding: 12px 16px; %s; border-radius: 8px; font-size: 13.5px;'>%s</div>",
+                 "<div class='login-err' style='margin-top: 16px; padding: 12px 16px; %s; border-radius: 8px; font-size: 13.5px;'>%s</div>",
                  msg_style, login_message);
         SEND_CHUNK(req, row, HTTPD_RESP_USE_STRLEN);
     }
@@ -2067,7 +2067,7 @@ static esp_err_t index_get_handler(httpd_req_t *req)
     /* Footer */
     {
         const esp_app_desc_t *app_desc = esp_app_get_description();
-        char footer[2048];
+        char footer[3072];
         snprintf(footer, sizeof(footer), INDEX_CHUNK_TAIL,
                  app_desc ? app_desc->version : "unknown",
                  app_desc ? app_desc->date : "",
@@ -2672,15 +2672,15 @@ static esp_err_t config_get_handler(httpd_req_t *req)
 
     switch (rc_status.state) {
         case RC_STATE_DISABLED:
-            rc_status_color = "#888";
+            rc_status_color = "#94A3B8";
             rc_status_text = "Disabled";
             break;
         case RC_STATE_LISTENING:
-            rc_status_color = "#4caf50";
+            rc_status_color = "#4ADE80";
             rc_status_text = "Listening";
             break;
         case RC_STATE_AUTH_WAIT:
-            rc_status_color = "#ffc107";
+            rc_status_color = "#FBBF24";
             rc_status_text = "Authenticating...";
             break;
         case RC_STATE_ACTIVE:
@@ -2691,7 +2691,7 @@ static esp_err_t config_get_handler(httpd_req_t *req)
             rc_kick_section = rc_kick_buf;
             break;
         default:
-            rc_status_color = "#888";
+            rc_status_color = "#94A3B8";
             rc_status_text = "Unknown";
             break;
     }
@@ -2706,7 +2706,7 @@ static esp_err_t config_get_handler(httpd_req_t *req)
     const char* pcap_mode_acl_sel = (pcap_mode == PCAP_MODE_ACL_MONITOR) ? "selected" : "";
     const char* pcap_mode_promisc_sel = (pcap_mode == PCAP_MODE_PROMISCUOUS) ? "selected" : "";
     bool pcap_client = pcap_client_connected();
-    const char* pcap_client_color = pcap_client ? "#4caf50" : "#888";
+    const char* pcap_client_color = pcap_client ? "#4ADE80" : "#94A3B8";
     const char* pcap_client_text = pcap_client ? "Connected" : "Not connected";
     uint32_t pcap_captured = pcap_get_captured_count();
     uint32_t pcap_dropped = pcap_get_dropped_count();
@@ -2802,7 +2802,7 @@ static esp_err_t config_get_handler(httpd_req_t *req)
 
     /* Chunk 8a: Antenna switch */
     {
-        const char* ant_color = (antenna_gpio < 0) ? "#888" : "#4caf50";
+        const char* ant_color = (antenna_gpio < 0) ? "#94A3B8" : "#4ADE80";
         const char* ant_text;
         if (antenna_gpio < 0) {
             ant_text = "Disabled";
@@ -3222,8 +3222,8 @@ static esp_err_t mappings_get_handler(httpd_req_t *req)
     } else {
         SEND_CHUNK(req,
             client_stats_enabled
-                ? "<tr><td colspan='5' style='text-align:center; color:#888;'>No clients connected</td></tr>"
-                : "<tr><td colspan='4' style='text-align:center; color:#888;'>No clients connected</td></tr>",
+                ? "<tr><td colspan='5' style='text-align:center; color:#94A3B8;'>No clients connected</td></tr>"
+                : "<tr><td colspan='4' style='text-align:center; color:#94A3B8;'>No clients connected</td></tr>",
             HTTPD_RESP_USE_STRLEN);
     }
 
@@ -3238,7 +3238,7 @@ static esp_err_t mappings_get_handler(httpd_req_t *req)
         start_addr.addr = start_ip;
         end_addr.addr = end_ip;
         snprintf(row, sizeof(row),
-                 "<small style='color:#888;'>Pool: " IPSTR " - " IPSTR "</small>",
+                 "<small style='color:#94A3B8;'>Pool: " IPSTR " - " IPSTR "</small>",
                  IP2STR(&start_addr), IP2STR(&end_addr));
         SEND_CHUNK(req, row, HTTPD_RESP_USE_STRLEN);
     }
@@ -3290,7 +3290,7 @@ static esp_err_t mappings_get_handler(httpd_req_t *req)
 
     if (!has_reservations) {
         SEND_CHUNK(req,
-            "<tr><td colspan='4' style='text-align:center; color:#888;'>No DHCP reservations configured</td></tr>",
+            "<tr><td colspan='4' style='text-align:center; color:#94A3B8;'>No DHCP reservations configured</td></tr>",
             HTTPD_RESP_USE_STRLEN);
     }
 
@@ -3343,14 +3343,14 @@ static esp_err_t mappings_get_handler(httpd_req_t *req)
 
         if (!has_mappings) {
             SEND_CHUNK(req,
-                "<tr><td colspan='6' style='text-align:center; color:#888;'>No port mappings configured</td></tr>",
+                "<tr><td colspan='6' style='text-align:center; color:#94A3B8;'>No port mappings configured</td></tr>",
                 HTTPD_RESP_USE_STRLEN);
         }
 
         SEND_CHUNK(req, MAPPINGS_CHUNK_PORTFWD_TAIL, HTTPD_RESP_USE_STRLEN);
     } else {
         SEND_CHUNK(req,
-            "<div class='section'><p style='color:#888; padding: 0.5rem 0;'>Port forwarding is not available in routed mode (NAT disabled).</p></div>",
+            "<div class='section'><p style='color:#94A3B8; padding: 0.5rem 0;'>Port forwarding is not available in routed mode (NAT disabled).</p></div>",
             HTTPD_RESP_USE_STRLEN);
     }
 
@@ -3693,7 +3693,7 @@ static esp_err_t firewall_get_handler(httpd_req_t *req)
 
         if (rule_count == 0) {
             SEND_CHUNK(req,
-                "<tr><td colspan='9' style='text-align:center; color:#888;'>No rules (all packets allowed)</td></tr>",
+                "<tr><td colspan='9' style='text-align:center; color:#94A3B8;'>No rules (all packets allowed)</td></tr>",
                 HTTPD_RESP_USE_STRLEN);
         }
 
@@ -3826,7 +3826,7 @@ static esp_err_t scan_get_handler(httpd_req_t *req)
                 can_connect ? 5 : 4);
         } else {
             snprintf(scan_html, sizeof(scan_html),
-                "<tr><td colspan='%d' style='text-align:center; color:#888;'>No networks found</td></tr>",
+                "<tr><td colspan='%d' style='text-align:center; color:#94A3B8;'>No networks found</td></tr>",
                 can_connect ? 5 : 4);
         }
     } else {
@@ -3891,7 +3891,7 @@ static esp_err_t scan_get_handler(httpd_req_t *req)
             /* Channel / band info */
             char ch_info[80];
 #if WIFI_HAS_5GHZ
-            snprintf(ch_info, sizeof(ch_info), "%d <span style='color:#888;font-size:0.75rem;'>%s</span>",
+            snprintf(ch_info, sizeof(ch_info), "%d <span style='color:#94A3B8;font-size:0.75rem;'>%s</span>",
                      ap_list[i].primary, ap_list[i].primary > 14 ? "5G" : "2.4G");
 #else
             snprintf(ch_info, sizeof(ch_info), "%d", ap_list[i].primary);
@@ -3900,7 +3900,7 @@ static esp_err_t scan_get_handler(httpd_req_t *req)
             html_offset += snprintf(scan_html + html_offset, sizeof(scan_html) - html_offset,
                 "<tr>"
                 "<td>%s</td>"
-                "<td style='white-space:nowrap;'>%s<span style='color:#888;font-size:0.8rem;margin-left:0.5em;'>%d dBm</span></td>"
+                "<td style='white-space:nowrap;'>%s<span style='color:#94A3B8;font-size:0.8rem;margin-left:0.5em;'>%d dBm</span></td>"
                 "<td>%s</td>"
                 "<td>%s</td>"
                 "%s"
@@ -4221,15 +4221,15 @@ static esp_err_t vpn_get_handler(httpd_req_t *req)
     if (vpn_enabled) {
         const char *state, *color;
         if (vpn_is_connected()) {
-            state = "Connected"; color = "#4caf50";
+            state = "Connected"; color = "#4ADE80";
         } else if (vpn_connected) {
-            state = "Handshake Pending"; color = "#ffc107";
+            state = "Handshake Pending"; color = "#FBBF24";
         } else {
-            state = "Disconnected"; color = "#f44336";
+            state = "Disconnected"; color = "#F87171";
         }
         snprintf(row, VPN_BUF_SIZE, "<tr><td>VPN:</td><td><strong style='color:%s;'>%s</strong></td></tr>", color, state);
     } else {
-        snprintf(row, VPN_BUF_SIZE, "<tr><td>VPN:</td><td><strong style='color:#888;'>Disabled</strong></td></tr>");
+        snprintf(row, VPN_BUF_SIZE, "<tr><td>VPN:</td><td><strong style='color:#94A3B8;'>Disabled</strong></td></tr>");
     }
     SEND_CHUNK(req, row, HTTPD_RESP_USE_STRLEN);
 
@@ -4242,11 +4242,11 @@ static esp_err_t vpn_get_handler(httpd_req_t *req)
     SEND_CHUNK(req, row, HTTPD_RESP_USE_STRLEN);
 
     snprintf(row, VPN_BUF_SIZE, "<tr><td>Kill Switch:</td><td><strong style='color:%s;'>%s</strong></td></tr>",
-             vpn_killswitch ? "#4caf50" : "#888", vpn_killswitch ? "On" : "Off");
+             vpn_killswitch ? "#4ADE80" : "#94A3B8", vpn_killswitch ? "On" : "Off");
     SEND_CHUNK(req, row, HTTPD_RESP_USE_STRLEN);
 
     snprintf(row, VPN_BUF_SIZE, "<tr><td>Route All:</td><td><strong style='color:%s;'>%s</strong></td></tr>",
-             vpn_route_all ? "#4caf50" : "#2196f3", vpn_route_all ? "Yes" : "No (split tunnel)");
+             vpn_route_all ? "#4ADE80" : "#60A5FA", vpn_route_all ? "Yes" : "No (split tunnel)");
     SEND_CHUNK(req, row, HTTPD_RESP_USE_STRLEN);
 
     SEND_CHUNK(req, "</table></div>", HTTPD_RESP_USE_STRLEN);

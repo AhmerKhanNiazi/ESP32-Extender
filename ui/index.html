@@ -809,7 +809,7 @@
   }
   document.querySelectorAll(".nav-btn").forEach((b) => b.addEventListener("click", () => showView(b.dataset.view)));
   try {
-    const sv = localStorage.getItem("esp32_view") || localStorage.getItem("wb_view");
+    const sv = localStorage.getItem("esp32_view");
     if (sv && $("view-" + sv)) showView(sv);
   } catch {}
   $("liveToggleBtn").textContent = state.liveEnabled ? "Pause Live" : "Resume Live";
@@ -842,6 +842,15 @@
     btn.addEventListener("click", () => {
       const p = state.presets[btn.dataset.preset];
       if (!p) return;
+      const activePresetEl = document.querySelector("[data-preset].active");
+      const prev = {
+        preset: activePresetEl ? activePresetEl.dataset.preset : null,
+        apSsid: $("apSsid").value,
+        hostname: $("hostname").value,
+        apIp: $("apIp").value,
+        otaHost: $("otaHost").value,
+        hwNodeIp: $("hwNodeIp").textContent,
+      };
       document.querySelectorAll("[data-preset]").forEach((b) => b.classList.remove("active"));
       btn.classList.add("active");
       $("apSsid").value = p.ap_ssid;
@@ -849,7 +858,14 @@
       $("apIp").value = p.ap_ip;
       $("otaHost").value = p.ap_ip;
       $("hwNodeIp").textContent = p.ap_ip;
-      toast(`Loaded preset: ${p.label}`, "ok");
+      toast(`Loaded preset: ${p.label}`, "ok", "Undo", () => {
+        document.querySelectorAll("[data-preset]").forEach((b) => b.classList.toggle("active", b.dataset.preset === prev.preset));
+        $("apSsid").value = prev.apSsid;
+        $("hostname").value = prev.hostname;
+        $("apIp").value = prev.apIp;
+        $("otaHost").value = prev.otaHost;
+        $("hwNodeIp").textContent = prev.hwNodeIp;
+      });
     });
   });
 
@@ -897,7 +913,7 @@
 
   async function withBusy(btn, busyText, fn, opStages) {
     if (state.busy) { toast("Another operation is already in progress.", "err"); return; }
-    const orig = btn.innerHTML;
+    const origNodes = Array.from(btn.childNodes).map((n) => n.cloneNode(true));
     setGlobalBusy(true);
     btn.textContent = busyText;
     const prog = $("opProgress");
@@ -924,7 +940,7 @@
     } finally {
       if (timer) clearInterval(timer);
       if (opStages) setTimeout(() => { prog.classList.remove("show"); fill.classList.remove("indet"); }, 1200);
-      btn.innerHTML = orig;
+      btn.replaceChildren(...origNodes);
       setGlobalBusy(false);
     }
   }
@@ -1043,8 +1059,7 @@
       const live = await api(`/api/live?${q.toString()}`);
       renderLiveTelemetry(live);
     } catch (err) {
-      $("liveBadge").className = "pill err tnum";
-      $("liveBadge").innerHTML = `<span class="dot"></span><span>Error</span>`;
+      setBadge("pill err tnum", "Error");
       showBanner("err", err.message, "Retry", pollLive);
     }
   }
@@ -1059,9 +1074,12 @@
       }
       const sel = $("portSelect");
       const prev = sel.value;
-      sel.innerHTML = "";
+      sel.textContent = "";
       if (!data.ports.length) {
-        sel.innerHTML = `<option value="">No COM port</option>`;
+        const opt = document.createElement("option");
+        opt.value = "";
+        opt.textContent = "No COM port";
+        sel.appendChild(opt);
       } else {
         data.ports.forEach((p) => {
           const opt = document.createElement("option");

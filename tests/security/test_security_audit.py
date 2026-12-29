@@ -155,6 +155,65 @@ class TestSecurityAudit(unittest.TestCase):
         with self.assertRaises(InvalidSignature):
             priv.public_key().verify(sig, bytes(tampered), ec.ECDSA(hashes.SHA256()))
 
+    def test_11_ota_manager_signature_parsing_and_verification(self):
+        import base64
+        import tempfile
+        from cryptography.hazmat.primitives import hashes, serialization
+        from cryptography.hazmat.primitives.asymmetric import ec
+        from ota_manager import parse_build_info, verify_ota_ecdsa_signature
+
+        info = parse_build_info(
+            "Target: esp32\nVersion: 2.7.1\nSHA256: abcdef\nSignature: MEUCIQTEST==\n"
+        )
+        self.assertEqual(info["signature"], "MEUCIQTEST==")
+
+        priv = ec.generate_private_key(ec.SECP256R1())
+        pub_pem = priv.public_key().public_bytes(
+            serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
+        ).decode("ascii")
+        lines = [f'    "{line}\\n"\n' for line in pub_pem.strip().splitlines()]
+        hdr_text = "static const char OTA_ECDSA_PUBKEY_PEM[] =\n" + "".join(lines) + ";\n"
+
+        payload = b"\xE9" + b"\x42" * 2048
+        sig_b64 = base64.b64encode(priv.sign(payload, ec.ECDSA(hashes.SHA256()))).decode("ascii")
+
+        with tempfile.NamedTemporaryFile("w", suffix=".h", delete=False, encoding="utf-8") as tmp:
+            tmp.write(hdr_text)
+            tmp_path = tmp.name
+        try:
+            self.assertTrue(verify_ota_ecdsa_signature(payload, sig_b64, pubkey_header_path=tmp_path))
+            with self.assertRaises(ValueError):
+                verify_ota_ecdsa_signature(payload, "", pubkey_header_path=tmp_path)
+            with self.assertRaises(ValueError):
+                verify_ota_ecdsa_signature(payload, "not!base64!", pubkey_header_path=tmp_path)
+            tampered = bytearray(payload)
+            tampered[12] ^= 0x01
+            with self.assertRaises(ValueError):
+                verify_ota_ecdsa_signature(bytes(tampered), sig_b64, pubkey_header_path=tmp_path)
+        finally:
+            if os.path.exists(tmp_path):
+                os.remove(tmp_path)
+
+    def test_12_ota_manager_verifies_real_local_firmware_sig_if_present(self):
+        from ota_manager import BIN_PATH, INFO_PATH, parse_build_info, verify_ota_ecdsa_signature
+
+        sig_path = BIN_PATH + ".sig"
+        if not (os.path.isfile(BIN_PATH) and os.path.isfile(INFO_PATH) and os.path.isfile(sig_path)):
+            self.skipTest("Local staged firmware release assets not present")
+        with open(INFO_PATH, "r", encoding="utf-8") as f:
+            info = parse_build_info(f.read())
+        with open(BIN_PATH, "rb") as f:
+            bin_data = f.read()
+        with open(sig_path, "rb") as f:
+            import base64
+            sig_from_file = base64.b64encode(f.read()).decode("ascii")
+        sig_b64 = info["signature"] or sig_from_file
+        self.assertTrue(verify_ota_ecdsa_signature(bin_data, sig_b64))
+        tampered = bytearray(bin_data)
+        tampered[64] ^= 0x01
+        with self.assertRaises(ValueError):
+            verify_ota_ecdsa_signature(bytes(tampered), sig_b64)
+
 
 if __name__ == "__main__":
     unittest.main()

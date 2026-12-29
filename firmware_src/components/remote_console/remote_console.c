@@ -599,11 +599,11 @@ static bool authenticate(ssh_conn_t *c, int64_t deadline) {
          * checking: no password is tested while the backoff runs. */
         uint32_t wait_ms = router_login_wait_ms();
         if (wait_ms > 0) {
-            delay_abortable(wait_ms);
-            if (rc_should_abort()) {
-                if (pw) mbedtls_platform_zeroize(pw, pw_len);
-                return false;
-            }
+            if (pw) mbedtls_platform_zeroize(pw, pw_len);
+            ESP_LOGW(TAG, "SSH login from %s rejected immediately: locked for %lu ms",
+                     rc_state.client_ip, (unsigned long)wait_ms);
+            ssh_send_disconnect(c, SSH_DISCONNECT_NO_MORE_AUTH_METHODS, "account temporarily locked");
+            return false;
         }
 
         if (!in.err && !change && pw_len > 0 && pw_len <= RC_MAX_PW_LEN &&
