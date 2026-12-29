@@ -1349,7 +1349,7 @@
   }
 
   async function pollLive() {
-    if (!state.liveEnabled) return;
+    if (!state.liveEnabled || state.busy) return;
     try {
       const host = $("otaHost").value.trim() || "192.168.4.1";
       const port = $("portSelect").value || "";

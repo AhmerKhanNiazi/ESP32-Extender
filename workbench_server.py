@@ -302,7 +302,7 @@ def api_serial_status(req: SerialPortRequest):
             status_code=400,
             content={"ok": False, "error": "No ESP32 COM port detected. Check USB cable and driver."},
         )
-    if not SERIAL_LOCK.acquire(blocking=False):
+    if not SERIAL_LOCK.acquire(timeout=4.5):
         return JSONResponse(status_code=409, content={"ok": False, "error": "COM port is busy with another operation."})
     try:
         data = read_device_status(port, include_extra=True)
@@ -319,7 +319,7 @@ def api_serial_security(req: SecurityUpdateRequest):
             status_code=400,
             content={"ok": False, "error": "No ESP32 COM port detected. Check USB cable and driver."},
         )
-    if not SERIAL_LOCK.acquire(blocking=False):
+    if not SERIAL_LOCK.acquire(timeout=4.5):
         return JSONResponse(status_code=409, content={"ok": False, "error": "COM port is busy with another operation."})
     try:
         res = apply_security_settings(
@@ -347,7 +347,7 @@ def api_serial_configure(req: ConfigureRequest):
             status_code=400,
             content={"ok": False, "error": "No ESP32 COM port detected. Check USB cable and driver."},
         )
-    if not SERIAL_LOCK.acquire(blocking=False):
+    if not SERIAL_LOCK.acquire(timeout=4.5):
         return JSONResponse(status_code=409, content={"ok": False, "error": "COM port is busy with another operation."})
     try:
         logs = configure_device(
@@ -382,7 +382,7 @@ def api_serial_flash(req: FlashRequest):
             status_code=400,
             content={"ok": False, "error": "No ESP32 COM port detected. Check USB cable and driver."},
         )
-    if not SERIAL_LOCK.acquire(blocking=False):
+    if not SERIAL_LOCK.acquire(timeout=4.5):
         return JSONResponse(status_code=409, content={"ok": False, "error": "COM port is busy with another operation."})
     buf = io.StringIO()
     try:
